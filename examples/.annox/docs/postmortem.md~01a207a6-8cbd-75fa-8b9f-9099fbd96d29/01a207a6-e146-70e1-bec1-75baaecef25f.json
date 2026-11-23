@@ -1,0 +1,28 @@
+{
+  "id": "01a207a6-e146-70e1-bec1-75baaecef25f",
+  "annotation": "01a207a6-e146-70e1-bec1-75baaecef25f",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "@claude is five the right number? Could you check how many changes our releases had over the last three months?",
+  "kind": "comment",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 2370,
+        "start": 2350
+      },
+      "quote": {
+        "exact": "at most five changes",
+        "prefix": "eases so that each one contains ",
+        "suffix": ".\n"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

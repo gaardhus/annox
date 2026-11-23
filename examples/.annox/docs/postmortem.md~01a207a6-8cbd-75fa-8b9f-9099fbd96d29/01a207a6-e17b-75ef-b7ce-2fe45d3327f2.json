@@ -1,0 +1,31 @@
+{
+  "id": "01a207a6-e17b-75ef-b7ce-2fe45d3327f2",
+  "annotation": "01a207a6-e17b-75ef-b7ce-2fe45d3327f2",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "The second engineer found the cause within minutes of joining.",
+  "edit": {
+    "replacement": "at most five changes.\n5. Page a second engineer automatically when a SEV-1 isn't mitigated within\n   20 minutes."
+  },
+  "kind": "suggestion",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 2371,
+        "start": 2350
+      },
+      "quote": {
+        "exact": "at most five changes.",
+        "prefix": "eases so that each one contains ",
+        "suffix": "\n"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

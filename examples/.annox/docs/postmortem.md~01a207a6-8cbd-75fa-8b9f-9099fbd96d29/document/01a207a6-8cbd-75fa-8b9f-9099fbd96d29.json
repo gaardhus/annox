@@ -1,0 +1,12 @@
+{
+  "id": "01a207a6-8cbd-75fa-8b9f-9099fbd96d29",
+  "document": "01a207a6-8cbd-75fa-8b9f-9099fbd96d29",
+  "after": [],
+  "type": "document",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:04:45Z",
+  "path": "postmortem.md"
+}

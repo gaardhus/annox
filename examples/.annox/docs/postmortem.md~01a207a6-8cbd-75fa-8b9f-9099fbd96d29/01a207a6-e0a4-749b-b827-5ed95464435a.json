@@ -1,0 +1,14 @@
+{
+  "id": "01a207a6-e0a4-749b-b827-5ed95464435a",
+  "annotation": "01a207a6-e0a4-749b-b827-5ed95464435a",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "The ledger count isn't final until finance reconciles retries on Friday. Let's keep the estimate for now.",
+  "kind": "reply",
+  "parent": "01a207a6-e095-7281-bc80-73b95a761187"
+}

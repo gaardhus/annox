@@ -1,0 +1,14 @@
+{
+  "id": "01a207a6-e0d3-725d-8dc1-78abe453ac53",
+  "annotation": "01a207a6-e0d3-725d-8dc1-78abe453ac53",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "On second thought, the exact number makes the point better. Withdrawing.",
+  "kind": "reply",
+  "parent": "01a207a6-e0c4-76be-a08e-955358beaae2"
+}

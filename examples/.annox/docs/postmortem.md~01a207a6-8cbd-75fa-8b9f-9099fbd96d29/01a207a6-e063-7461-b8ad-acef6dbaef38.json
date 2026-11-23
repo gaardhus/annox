@@ -1,0 +1,14 @@
+{
+  "id": "01a207a6-e063-7461-b8ad-acef6dbaef38",
+  "annotation": "01a207a6-e063-7461-b8ad-acef6dbaef38",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "Makes sense. @claude, can you add that to the timeline so it reads as a reasonable call rather than a mistake?",
+  "kind": "reply",
+  "parent": "01a207a6-e019-72b3-84f8-2f6d2cfdf48c"
+}

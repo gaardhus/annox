@@ -1,0 +1,31 @@
+{
+  "id": "01a207a6-dfe4-74ee-9ee2-3a8c507faa32",
+  "annotation": "01a207a6-dfe4-74ee-9ee2-3a8c507faa32",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "An alternative to deleting it: keep the point about review, without the name.",
+  "edit": {
+    "replacement": "The diff showed the change, but a one-word\ndifference in a 140-line config diff is easy to miss."
+  },
+  "kind": "suggestion",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 1590,
+        "start": 1552
+      },
+      "quote": {
+        "exact": "Bob should have caught\nthis in review.",
+        "prefix": "proved without anyone noticing. ",
+        "suffix": " Nothing checks that the pool si"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

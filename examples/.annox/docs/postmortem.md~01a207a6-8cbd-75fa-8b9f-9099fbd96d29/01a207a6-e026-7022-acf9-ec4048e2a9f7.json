@@ -1,0 +1,14 @@
+{
+  "id": "01a207a6-e026-7022-acf9-ec4048e2a9f7",
+  "annotation": "01a207a6-e019-72b3-84f8-2f6d2cfdf48c",
+  "after": [
+    "01a207a6-e019-72b3-84f8-2f6d2cfdf48c"
+  ],
+  "type": "edit",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "Why the payment provider first? Was there anything in the alert that pointed at them?"
+}

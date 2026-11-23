@@ -33,9 +33,10 @@ fn the_example_still_reads_the_same() {
     copy_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples"), dir.path());
 
     let report = annox(dir.path(), &["report"]);
-    let doc = &report["documents"][0];
-    assert_eq!(report["documents"].as_array().unwrap().len(), 1, "{report:#}");
-    assert_eq!(doc["path"], "proposal.md");
+    let docs = report["documents"].as_array().unwrap();
+    let paths: Vec<_> = docs.iter().map(|d| d["path"].as_str().unwrap()).collect();
+    assert_eq!(paths, ["postmortem.md", "proposal.md"], "{report:#}");
+    let doc = &docs[1];
     assert_eq!(doc["comments"], json!({ "open": 5, "resolved": 1 }), "{doc:#}");
     assert_eq!(doc["suggestions"], json!({ "accepted": 1, "open": 2, "rejected": 1, "withdrawn": 0 }), "{doc:#}");
     assert_eq!(doc["orphaned"], 2, "{doc:#}");
@@ -44,7 +45,7 @@ fn the_example_still_reads_the_same() {
     }
     assert_eq!(doc["missing"], false);
 
-    let all = annox(dir.path(), &["list", "--all"]);
+    let all = annox(dir.path(), &["list", "--all", "proposal.md"]);
     let all = all.as_array().unwrap();
     for a in all.iter().filter(|a| a["status"] == "open") {
         if a["kind"] == "suggestion" {
@@ -61,4 +62,24 @@ fn the_example_still_reads_the_same() {
     assert_eq!(all.iter().map(|a| a["replies"].as_array().unwrap().len()).sum::<usize>(), 3, "replies");
     let authors: std::collections::BTreeSet<_> = all.iter().map(|a| a["author"]["id"].as_str().unwrap()).collect();
     assert_eq!(authors.len(), 2, "{authors:?}");
+
+    // The advanced example: overlapping suggestions, a revert, a stale one.
+    let doc = &docs[0];
+    assert_eq!(doc["comments"], json!({ "open": 3, "resolved": 1 }), "{doc:#}");
+    assert_eq!(doc["suggestions"], json!({ "accepted": 2, "open": 6, "rejected": 1, "withdrawn": 1 }), "{doc:#}");
+    assert_eq!((doc["approved"].clone(), doc["stale"].clone()), (json!(2), json!(1)), "{doc:#}");
+    for broken in ["orphaned", "conflicted"] {
+        assert_eq!(doc[broken], 0, "{broken}: {doc:#}");
+    }
+    let all = annox(dir.path(), &["list", "--all", "postmortem.md"]);
+    let all = all.as_array().unwrap();
+    let open = |quote: &str| all.iter().filter(|a| a["status"] == "open" && a["quote"] == quote).count();
+    assert_eq!(open("Bob should have caught\nthis in review."), 3, "overlapping: {all:#?}");
+    let reverted = all
+        .iter()
+        .find(|a| a["status"] == "accepted" && a["label"].is_null() && a["author"]["id"] == "urn:agent:claude");
+    let reverted = reverted.expect("the accepted suggestion that's reverted")["id"].clone();
+    assert!(all.iter().any(|a| a["status"] == "open" && a["reverts"] == reverted), "an open revert: {all:#?}");
+    let stale: Vec<_> = all.iter().filter(|a| a["status"] == "open" && a["applicable"] == false).collect();
+    assert_eq!(stale.len(), 1, "{stale:#?}");
 }

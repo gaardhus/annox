@@ -1,0 +1,31 @@
+{
+  "id": "01a207a6-e095-7281-bc80-73b95a761187",
+  "annotation": "01a207a6-e095-7281-bc80-73b95a761187",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "The exact count, so the number can be checked.",
+  "edit": {
+    "replacement": "9,412 failed checkouts (payments ledger)"
+  },
+  "kind": "suggestion",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 303,
+        "start": 275
+      },
+      "quote": {
+        "exact": "About 9,400 failed checkouts",
+        "prefix": "59 UTC)          |\n| Impact   | ",
+        "suffix": "          |\n| Status   | Draft, "
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

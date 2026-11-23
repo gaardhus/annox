@@ -1,0 +1,32 @@
+{
+  "id": "01a207a6-e138-705c-b5ad-58cbc5b44333",
+  "annotation": "01a207a6-e138-705c-b5ad-58cbc5b44333",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "Matches the timeline (14:57 to 14:59).",
+  "edit": {
+    "replacement": "Rolling back took two minutes"
+  },
+  "kind": "suggestion",
+  "label": "nit",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 1765,
+        "start": 1726
+      },
+      "quote": {
+        "exact": "Rolling back took less than two minutes",
+        "prefix": " seven minutes of the deploy.\n- ",
+        "suffix": " once the cause was known.\n\n## W"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

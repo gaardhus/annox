@@ -1,0 +1,14 @@
+{
+  "id": "01a207a6-e034-719f-8946-72fd13e687d2",
+  "annotation": "01a207a6-e034-719f-8946-72fd13e687d2",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "The `CheckoutErrors` alert only shows the error rate. The provider's incident the week before made them the obvious suspect, and nothing on the dashboard pointed at the database.",
+  "kind": "reply",
+  "parent": "01a207a6-e019-72b3-84f8-2f6d2cfdf48c"
+}

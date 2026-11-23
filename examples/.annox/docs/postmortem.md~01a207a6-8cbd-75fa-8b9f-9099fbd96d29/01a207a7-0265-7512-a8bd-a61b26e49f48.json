@@ -1,0 +1,32 @@
+{
+  "id": "01a207a7-0265-7512-a8bd-a61b26e49f48",
+  "annotation": "01a207a7-0265-7512-a8bd-a61b26e49f48",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:15Z",
+  "body": "Let's hold the upper bound until the DBAs confirm 1,000 is safe; some batch jobs use larger pools.",
+  "edit": {
+    "replacement": "Add a validation step that rejects a pool size below 100."
+  },
+  "kind": "suggestion",
+  "reverts": "01a207a6-e115-70da-8b58-44008b6c6bba",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 2243,
+        "start": 2146
+      },
+      "quote": {
+        "exact": "Add a validation step to the config release that rejects a pool size\n   below 100 or above 1,000.",
+        "prefix": "ool usage.\n\n## Action items\n\n1. ",
+        "suffix": "\n2. Add connection pool usage to"
+      }
+    },
+    "version": "sha256:f4b41b43ea1bbf4e0c7a2969d7ef5984dbe116d91bbcfa3189966beddd796f48"
+  }
+}

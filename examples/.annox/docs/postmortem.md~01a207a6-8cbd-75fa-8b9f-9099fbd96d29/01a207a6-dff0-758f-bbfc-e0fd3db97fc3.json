@@ -1,0 +1,29 @@
+{
+  "id": "01a207a6-dff0-758f-bbfc-e0fd3db97fc3",
+  "annotation": "01a207a6-dff0-758f-bbfc-e0fd3db97fc3",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "Either way, this sentence can't stay as it is before we share the postmortem outside the team.",
+  "kind": "comment",
+  "label": "blocking",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 1590,
+        "start": 1552
+      },
+      "quote": {
+        "exact": "Bob should have caught\nthis in review.",
+        "prefix": "proved without anyone noticing. ",
+        "suffix": " Nothing checks that the pool si"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

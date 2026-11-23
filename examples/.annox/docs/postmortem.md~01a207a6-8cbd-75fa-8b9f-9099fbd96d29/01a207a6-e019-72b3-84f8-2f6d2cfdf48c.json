@@ -1,0 +1,29 @@
+{
+  "id": "01a207a6-e019-72b3-84f8-2f6d2cfdf48c",
+  "annotation": "01a207a6-e019-72b3-84f8-2f6d2cfdf48c",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "Why the payment provider first?",
+  "kind": "comment",
+  "label": "question",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 1002,
+        "start": 959
+      },
+      "quote": {
+        "exact": "starts\n  investigating the payment provider",
+        "prefix": "ineer acknowledges the page and ",
+        "suffix": ", which had an incident the week"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

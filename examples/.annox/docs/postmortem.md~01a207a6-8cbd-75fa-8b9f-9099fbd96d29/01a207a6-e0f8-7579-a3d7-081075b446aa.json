@@ -1,0 +1,28 @@
+{
+  "id": "01a207a6-e0f8-7579-a3d7-081075b446aa",
+  "annotation": "01a207a6-e0f8-7579-a3d7-081075b446aa",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "kind": "comment",
+  "label": "root cause",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 1649,
+        "start": 1591
+      },
+      "quote": {
+        "exact": "Nothing checks that the pool size is sane before a deploy.",
+        "prefix": "uld have caught\nthis in review. ",
+        "suffix": "\n\n## What went well\n\n- The alert"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

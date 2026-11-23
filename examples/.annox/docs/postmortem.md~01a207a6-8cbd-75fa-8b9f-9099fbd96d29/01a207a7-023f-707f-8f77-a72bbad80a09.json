@@ -1,0 +1,15 @@
+{
+  "id": "01a207a7-023f-707f-8f77-a72bbad80a09",
+  "annotation": "01a207a6-e138-705c-b5ad-58cbc5b44333",
+  "after": [
+    "01a207a6-e138-705c-b5ad-58cbc5b44333"
+  ],
+  "type": "status",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:15Z",
+  "appliedVersion": "sha256:13545f0d65be2b9ac1c30cf44010394c2a2e1a05e33fd129f486be1118bf001d",
+  "status": "accepted"
+}

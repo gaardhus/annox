@@ -1,0 +1,13 @@
+{
+  "id": "01a207a6-e054-74d2-ae79-a169cc63e5a6",
+  "annotation": "01a207a6-e044-71f0-a6e6-1504b1b983df",
+  "after": [
+    "01a207a6-e044-71f0-a6e6-1504b1b983df"
+  ],
+  "type": "delete",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z"
+}

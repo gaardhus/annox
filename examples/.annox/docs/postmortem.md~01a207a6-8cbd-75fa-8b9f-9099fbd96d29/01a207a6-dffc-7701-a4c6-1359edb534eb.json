@@ -1,0 +1,31 @@
+{
+  "id": "01a207a6-dffc-7701-a4c6-1359edb534eb",
+  "annotation": "01a207a6-dffc-7701-a4c6-1359edb534eb",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "Leads with the impact and splits detection from recovery, which is what readers ask about first.",
+  "edit": {
+    "replacement": "On 3 November, from 14:12 to 14:59 UTC, every checkout failed. A routine\nconfig release lowered the checkout service's database connection pool\nfrom 200 to 20 connections by mistake. Once afternoon traffic picked up,\nevery request waited for a connection and timed out.\n\nFinding the cause took 40 minutes; rolling back took two."
+  },
+  "kind": "suggestion",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 710,
+        "start": 381
+      },
+      "quote": {
+        "exact": "On 3 November, checkout failed for every customer for 47 minutes. A\nconfiguration change lowered the database connection pool from 200 to 20\nconnections, and the checkout service ran out of connections as soon as\nafternoon traffic picked up. The on-call engineer rolled the change back,\nand checkout recovered within two minutes.",
+        "prefix": "                 |\n\n## Summary\n\n",
+        "suffix": "\n\n## Timeline\n\nAll times are UTC"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

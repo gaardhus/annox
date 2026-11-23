@@ -1,0 +1,14 @@
+{
+  "id": "01a207a6-e18b-7456-b6ff-491a696ddc5e",
+  "annotation": "01a207a6-e17b-75ef-b7ce-2fe45d3327f2",
+  "after": [
+    "01a207a6-e17b-75ef-b7ce-2fe45d3327f2"
+  ],
+  "type": "react",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "reaction": "👍"
+}

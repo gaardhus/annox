@@ -1,0 +1,31 @@
+{
+  "id": "01a207a6-e115-70da-8b58-44008b6c6bba",
+  "annotation": "01a207a6-e115-70da-8b58-44008b6c6bba",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "An upper bound too: a typo can add a zero as easily as remove one.",
+  "edit": {
+    "replacement": "Add a validation step to the config release that rejects a pool size\n   below 100 or above 1,000."
+  },
+  "kind": "suggestion",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 2169,
+        "start": 2112
+      },
+      "quote": {
+        "exact": "Add a validation step that rejects a pool size below 100.",
+        "prefix": "ool usage.\n\n## Action items\n\n1. ",
+        "suffix": "\n2. Add connection pool usage to"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

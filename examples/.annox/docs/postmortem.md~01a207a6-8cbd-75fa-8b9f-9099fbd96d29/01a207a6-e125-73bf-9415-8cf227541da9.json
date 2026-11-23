@@ -1,0 +1,14 @@
+{
+  "id": "01a207a6-e125-73bf-9415-8cf227541da9",
+  "annotation": "01a207a6-e115-70da-8b58-44008b6c6bba",
+  "after": [
+    "01a207a6-e115-70da-8b58-44008b6c6bba"
+  ],
+  "type": "react",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "reaction": "👍"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "01a207a6-8cc7-7621-8fe6-4b2aac42d9ae",
+  "annotation": "01a207a6-8cc7-7621-8fe6-4b2aac42d9ae",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:04:45Z",
+  "body": "We keep postmortems blameless: name the gap in the process, not the person.",
+  "edit": {
+    "replacement": ""
+  },
+  "kind": "suggestion",
+  "label": "blameless",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 1590,
+        "start": 1552
+      },
+      "quote": {
+        "exact": "Bob should have caught\nthis in review.",
+        "prefix": "proved without anyone noticing. ",
+        "suffix": " Nothing checks that the pool si"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

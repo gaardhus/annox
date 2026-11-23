@@ -1,0 +1,31 @@
+{
+  "id": "01a207a6-e106-74f3-bf39-7d2650e93689",
+  "annotation": "01a207a6-e106-74f3-bf39-7d2650e93689",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "body": "Says why it mattered.",
+  "edit": {
+    "replacement": "The checkout dashboard does not show connection pool usage, so nobody\n  could see the pool filling up."
+  },
+  "kind": "suggestion",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 2090,
+        "start": 2041
+      },
+      "quote": {
+        "exact": "The dashboards do not show connection pool usage.",
+        "prefix": "ol change was\n  easy to miss.\n- ",
+        "suffix": "\n\n## Action items\n\n1. Add a vali"
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

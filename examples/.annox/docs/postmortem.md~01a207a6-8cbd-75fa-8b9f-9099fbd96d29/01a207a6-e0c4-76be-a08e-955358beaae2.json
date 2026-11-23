@@ -1,0 +1,30 @@
+{
+  "id": "01a207a6-e0c4-76be-a08e-955358beaae2",
+  "annotation": "01a207a6-e0c4-76be-a08e-955358beaae2",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "edit": {
+    "replacement": "two dozen unrelated changes"
+  },
+  "kind": "suggestion",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 1998,
+        "start": 1978
+      },
+      "quote": {
+        "exact": "23 unrelated changes",
+        "prefix": "\n- The config release contained ",
+        "suffix": ", so the pool change was\n  easy "
+      }
+    },
+    "version": "sha256:fe80420bd4595270cd481d6aa34c2c72d11f708a8fa65502cdcd9c446aee7bce"
+  }
+}

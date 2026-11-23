@@ -1,0 +1,14 @@
+{
+  "id": "01a207a6-e0b5-77a9-a871-ad0c33dffde0",
+  "annotation": "01a207a6-e095-7281-bc80-73b95a761187",
+  "after": [
+    "01a207a6-e095-7281-bc80-73b95a761187"
+  ],
+  "type": "status",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:05:06Z",
+  "status": "rejected"
+}
