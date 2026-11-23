@@ -133,7 +133,58 @@ local function is_unread(a)
   return false
 end
 
-local function describe(a)
+--- The buffer text `a` resolves to, or "" when it has no range.
+local function resolved_text(a, bufnr)
+  local r = type(a.resolution) == "table" and a.resolution.range
+  local client = client_for(bufnr)
+  if type(r) ~= "table" or not client then
+    return ""
+  end
+  local enc = client.offset_encoding
+  local ok, text = pcall(
+    vim.api.nvim_buf_get_text,
+    bufnr,
+    r.start.line,
+    byte_col(bufnr, r.start, enc),
+    r["end"].line,
+    byte_col(bufnr, r["end"], enc),
+    {}
+  )
+  return ok and table.concat(text, "\n") or ""
+end
+
+--- `text` on one line for a picker: its first line, cut to `max`
+--- characters, with "…" if anything was left out.
+local function snippet(text, max)
+  local line = first_line(text) or ""
+  local cut = vim.fn.strcharpart(line, 0, max)
+  return string.format('"%s%s"', cut, (cut ~= line or line ~= text) and "…" or "")
+end
+
+--- What suggestion `a` does, as `"old" → "new"`, `delete "old"`, or `insert
+--- "new"`: the old text is its quote once closed, else read from `bufnr`.
+--- Just `→ "new"` when that's unknown (no `bufnr`, or orphaned).
+local function describe_edit(a, bufnr)
+  local new = a.edit and a.edit.replacement or ""
+  local old
+  if a.status ~= "open" and type(a.quote) == "string" then
+    old = a.quote
+  elseif bufnr and type(a.resolution) == "table" and a.resolution.range then
+    old = resolved_text(a, bufnr)
+  end
+  if old == nil then
+    return "→ " .. snippet(new, 50)
+  elseif old == "" then
+    return "insert " .. snippet(new, 50)
+  elseif new == "" then
+    return "delete " .. snippet(old, 50)
+  end
+  return snippet(old, 25) .. " → " .. snippet(new, 40)
+end
+
+--- One line describing annotation `a` in a picker or list; pass `bufnr`,
+--- the buffer `a` is on, to show the text a suggestion replaces.
+local function describe(a, bufnr)
   if a.kind == "reply" then
     local author = a.author or {}
     return string.format("  reply · %s: %s", author.name or author.id or "unknown", first_line(a.body) or "")
@@ -142,7 +193,9 @@ local function describe(a)
     return string.format("  explanation: %s", first_line(a.body) or "(none yet)")
   end
   if a.kind == "suggestion" then
-    return string.format("suggestion → %s", a.edit and a.edit.replacement or "")
+    local author = a.author or {}
+    local by = author.name or author.id
+    return string.format("suggestion: %s%s", describe_edit(a, bufnr), by and (" · " .. by) or "")
   end
   return string.format("comment: %s", first_line(a.body) or first_line(a.label) or "(highlight)")
 end
@@ -166,7 +219,11 @@ local function with_annotation(opts, keep, fn)
   elseif #hits == 1 then
     fn(hits[1].id)
   else
-    vim.ui.select(hits, { prompt = "Annotation", format_item = describe }, function(a)
+    local bufnr = vim.api.nvim_get_current_buf()
+    local function format(a)
+      return describe(a, bufnr)
+    end
+    vim.ui.select(hits, { prompt = "Annotation", format_item = format }, function(a)
       if a then
         fn(a.id)
       end
@@ -210,26 +267,6 @@ local function find_annotation(bufnr, id)
   end
 end
 
---- The buffer text `a` resolves to, or "" when it has no range.
-local function resolved_text(a, bufnr)
-  local r = type(a.resolution) == "table" and a.resolution.range
-  local client = client_for(bufnr)
-  if type(r) ~= "table" or not client then
-    return ""
-  end
-  local enc = client.offset_encoding
-  local ok, text = pcall(
-    vim.api.nvim_buf_get_text,
-    bufnr,
-    r.start.line,
-    byte_col(bufnr, r.start, enc),
-    r["end"].line,
-    byte_col(bufnr, r["end"], enc),
-    {}
-  )
-  return ok and table.concat(text, "\n") or ""
-end
-
 --- Calls `fn(annotation)` with `opts.annotation`'s view, the only candidate,
 --- or the one the user picks.
 local function pick(opts, candidates, prompt, fn)
@@ -246,7 +283,11 @@ local function pick(opts, candidates, prompt, fn)
   elseif #candidates == 1 then
     return fn(candidates[1])
   end
-  vim.ui.select(candidates, { prompt = prompt, format_item = describe }, function(a)
+  local bufnr = vim.api.nvim_get_current_buf()
+  local function format(a)
+    return describe(a, bufnr)
+  end
+  vim.ui.select(candidates, { prompt = prompt, format_item = format }, function(a)
     if a then
       fn(a)
     end
