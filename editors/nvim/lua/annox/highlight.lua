@@ -46,6 +46,11 @@ local function set_highlights()
     AnnoxInsertion = "Added",
     -- An @mention, such as @claude, in a thread.
     AnnoxMention = "Special",
+    -- The candidates' spans, numbered as in the menu, while picking one.
+    AnnoxPick1 = "DiagnosticVirtualTextInfo",
+    AnnoxPick2 = "DiagnosticVirtualTextWarn",
+    AnnoxPick3 = "DiagnosticVirtualTextHint",
+    AnnoxPick4 = "DiagnosticVirtualTextOk",
   }
   for group, link in pairs(links) do
     vim.api.nvim_set_hl(0, group, { default = true, link = link })

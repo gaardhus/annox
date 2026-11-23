@@ -245,9 +245,16 @@ wait("explanation saved", function()
   end
 end)
 -- :Annox edit on a suggestion offers its text first, then its explanation.
-local offered_edit
-vim.ui.select = function(items, opts)
+-- While the menu is open, the suggestion's span is marked [1]…[/1]; the
+-- explanation has no span of its own.
+local offered_edit, pick_marks
+local pick_ns = vim.api.nvim_get_namespaces().annox_pick
+vim.ui.select = function(items, opts, on_choice)
   offered_edit = vim.tbl_map(opts.format_item, items)
+  pick_marks = vim.tbl_map(function(m)
+    return m[4].virt_text[1][1]
+  end, vim.api.nvim_buf_get_extmarks(buf, pick_ns, 0, -1, { details = true }))
+  on_choice(nil)
 end
 annox.edit()
 vim.ui.select = select
@@ -258,6 +265,8 @@ check(
     and offered_edit[2]:find("explanation: Prove is too strong here.", 1, true),
   "offered: " .. vim.inspect(offered_edit)
 )
+check(vim.deep_equal(pick_marks, { "[1]", "[/1]" }), "marked while picking: " .. vim.inspect(pick_marks))
+check(#vim.api.nvim_buf_get_extmarks(buf, pick_ns, 0, -1, {}) == 0, "marks cleared after picking")
 
 -- Accept: the server's workspace/applyEdit edits the buffer.
 annox.accept({ annotation = suggestion.id })

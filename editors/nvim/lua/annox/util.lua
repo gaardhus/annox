@@ -153,12 +153,17 @@ local function resolved_text(a, bufnr)
   return ok and table.concat(text, "\n") or ""
 end
 
---- `text` on one line for a picker: its first line, cut to `max`
---- characters, with "…" if anything was left out.
+--- `text` on one line for a picker, quoted, with each line break as "↵":
+--- whole if it fits in `max` characters, else its start and end around "…".
 local function snippet(text, max)
-  local line = first_line(text) or ""
-  local cut = vim.fn.strcharpart(line, 0, max)
-  return string.format('"%s%s"', cut, (cut ~= line or line ~= text) and "…" or "")
+  local flat = (text or ""):gsub("%s*\n%s*", " ↵ ")
+  local len = vim.fn.strchars(flat)
+  if len > max then
+    local head = math.ceil((max - 1) * 0.6)
+    local tail = max - 1 - head
+    flat = vim.fn.strcharpart(flat, 0, head) .. "…" .. vim.fn.strcharpart(flat, len - tail, tail)
+  end
+  return '"' .. flat .. '"'
 end
 
 --- What suggestion `a` does, as `"old" → "new"`, `delete "old"`, or `insert
@@ -179,7 +184,7 @@ local function describe_edit(a, bufnr)
   elseif new == "" then
     return "delete " .. snippet(old, 50)
   end
-  return snippet(old, 25) .. " → " .. snippet(new, 40)
+  return snippet(old, 30) .. " → " .. snippet(new, 40)
 end
 
 --- One line describing annotation `a` in a picker or list; pass `bufnr`,
@@ -198,6 +203,60 @@ local function describe(a, bufnr)
     return string.format("suggestion: %s%s", describe_edit(a, bufnr), by and (" · " .. by) or "")
   end
   return string.format("comment: %s", first_line(a.body) or first_line(a.label) or "(highlight)")
+end
+
+local pick_ns = vim.api.nvim_create_namespace("annox_pick")
+
+--- Marks the span of each of `items` in `bufnr` as `[n]…[/n]`, `n` its place
+--- in the menu, each in its own colour, so overlapping ones can be told apart.
+local function mark_candidates(bufnr, items)
+  vim.api.nvim_buf_clear_namespace(bufnr, pick_ns, 0, -1)
+  local client = client_for(bufnr)
+  if not client then
+    return
+  end
+  local enc = client.offset_encoding
+  for i, a in ipairs(items) do
+    -- A reply or an explanation is drawn on its thread's span, not its own.
+    local r = a.kind ~= "reply" and a.field ~= "body" and type(a.resolution) == "table" and a.resolution.range
+    if r then
+      local group = "AnnoxPick" .. ((i - 1) % 4 + 1)
+      local sc, ec = byte_col(bufnr, r.start, enc), byte_col(bufnr, r["end"], enc)
+      pcall(vim.api.nvim_buf_set_extmark, bufnr, pick_ns, r.start.line, sc, {
+        end_row = r["end"].line,
+        end_col = ec,
+        hl_group = group,
+        priority = 200 + i,
+        virt_text = { { "[" .. i .. "]", group } },
+        virt_text_pos = "inline",
+        right_gravity = false,
+      })
+      pcall(vim.api.nvim_buf_set_extmark, bufnr, pick_ns, r["end"].line, ec, {
+        virt_text = { { "[/" .. i .. "]", group } },
+        virt_text_pos = "inline",
+        priority = 200 + i,
+      })
+    end
+  end
+  vim.cmd.redraw()
+end
+
+--- `vim.ui.select` over annotations `items` on the current buffer, showing
+--- what each is with `describe` and, while the menu is open, where.
+local function select_annotation(items, prompt, fn)
+  local bufnr = vim.api.nvim_get_current_buf()
+  mark_candidates(bufnr, items)
+  local function format(a)
+    return describe(a, bufnr)
+  end
+  vim.ui.select(items, { prompt = prompt, format_item = format }, function(a)
+    if vim.api.nvim_buf_is_valid(bufnr) then
+      vim.api.nvim_buf_clear_namespace(bufnr, pick_ns, 0, -1)
+    end
+    if a then
+      fn(a)
+    end
+  end)
 end
 
 --- Calls `fn(id)` with `opts.annotation`, or with the annotation under the
@@ -219,14 +278,8 @@ local function with_annotation(opts, keep, fn)
   elseif #hits == 1 then
     fn(hits[1].id)
   else
-    local bufnr = vim.api.nvim_get_current_buf()
-    local function format(a)
-      return describe(a, bufnr)
-    end
-    vim.ui.select(hits, { prompt = "Annotation", format_item = format }, function(a)
-      if a then
-        fn(a.id)
-      end
+    select_annotation(hits, "Annotation", function(a)
+      fn(a.id)
     end)
   end
 end
@@ -283,15 +336,7 @@ local function pick(opts, candidates, prompt, fn)
   elseif #candidates == 1 then
     return fn(candidates[1])
   end
-  local bufnr = vim.api.nvim_get_current_buf()
-  local function format(a)
-    return describe(a, bufnr)
-  end
-  vim.ui.select(candidates, { prompt = prompt, format_item = format }, function(a)
-    if a then
-      fn(a)
-    end
-  end)
+  select_annotation(candidates, prompt, fn)
 end
 
 return {
