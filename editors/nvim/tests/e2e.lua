@@ -261,7 +261,7 @@ vim.ui.select = select
 check(
   offered_edit
     and #offered_edit == 2
-    and offered_edit[1]:find('suggestion: "we prove that" → "we show that"', 1, true)
+    and offered_edit[1]:find('suggestion · Ada: "we prove that" → "we show that"', 1, true)
     and offered_edit[2]:find("explanation: Prove is too strong here.", 1, true),
   "offered: " .. vim.inspect(offered_edit)
 )

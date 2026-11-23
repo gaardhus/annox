@@ -178,13 +178,13 @@ local function describe_edit(a, bufnr)
     old = resolved_text(a, bufnr)
   end
   if old == nil then
-    return "→ " .. snippet(new, 50)
+    return "→ " .. snippet(new, 40)
   elseif old == "" then
-    return "insert " .. snippet(new, 50)
+    return "insert " .. snippet(new, 40)
   elseif new == "" then
-    return "delete " .. snippet(old, 50)
+    return "delete " .. snippet(old, 40)
   end
-  return snippet(old, 30) .. " → " .. snippet(new, 40)
+  return snippet(old, 20) .. " → " .. snippet(new, 30)
 end
 
 --- One line describing annotation `a` in a picker or list; pass `bufnr`,
@@ -198,9 +198,10 @@ local function describe(a, bufnr)
     return string.format("  explanation: %s", first_line(a.body) or "(none yet)")
   end
   if a.kind == "suggestion" then
+    -- The author first, so a narrow picker cuts off text rather than who.
     local author = a.author or {}
     local by = author.name or author.id
-    return string.format("suggestion: %s%s", describe_edit(a, bufnr), by and (" · " .. by) or "")
+    return string.format("suggestion%s: %s", by and (" · " .. by) or "", describe_edit(a, bufnr))
   end
   return string.format("comment: %s", first_line(a.body) or first_line(a.label) or "(highlight)")
 end
