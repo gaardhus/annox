@@ -1,0 +1,14 @@
+{
+  "id": "01a207c3-20bf-72b1-9c0d-bb305ca77162",
+  "annotation": "01a207c3-20bf-72b1-9c0d-bb305ca77162",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-11-23T09:35:58Z",
+  "body": "I removed that bullet: support posted at 14:41, not within 15 minutes, so it belongs under what went wrong. I'll add it there once support confirms the time.",
+  "kind": "reply",
+  "parent": "01a207c2-e1f9-7512-9a3e-2058b181be53"
+}

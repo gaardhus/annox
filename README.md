@@ -27,7 +27,7 @@ Here it is in Neovim: replying to a comment, commenting on a selection, acceptin
   <img src="assets/nvim-demo.gif" alt="annox in Neovim: replying to a comment, commenting on a selection, accepting a suggestion, and suggesting edits in suggestion mode" width="972">
 </p>
 
-To try it, [`examples/`](examples/) has two documents, already reviewed by two authors. `proposal.md` is short, with open, approved, resolved, accepted, rejected, and orphaned annotations, and a few reactions. `postmortem.md` is more advanced: three annotations on the same sentence, multi-line rewrites, a deletion, an accepted suggestion with a revert waiting for review, a withdrawn suggestion, one gone stale after the author edited the text, and a long thread with an @mention, an edited comment and a deleted reply. Open either in an editor with annox, or run `annox report --verbose` in that directory.
+To try it, [`examples/`](examples/) has two documents, already reviewed by two authors. `proposal.md` is short, with open, approved, resolved, accepted, rejected, and orphaned annotations, and a few reactions. `postmortem.md` is more advanced: three annotations on the same sentence, multi-line rewrites, a deletion, an accepted suggestion with a revert waiting for review, a withdrawn suggestion, one gone stale after the author edited the text and one orphaned after they removed it, and a long thread with an @mention, an edited comment and a deleted reply. Open either in an editor with annox, or run `annox report --verbose` in that directory.
 
 ## Reference implementation
 

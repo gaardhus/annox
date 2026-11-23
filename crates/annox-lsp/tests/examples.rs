@@ -63,14 +63,13 @@ fn the_example_still_reads_the_same() {
     let authors: std::collections::BTreeSet<_> = all.iter().map(|a| a["author"]["id"].as_str().unwrap()).collect();
     assert_eq!(authors.len(), 2, "{authors:?}");
 
-    // The advanced example: overlapping suggestions, a revert, a stale one.
+    // The advanced example: overlapping suggestions, a revert, a stale one,
+    // and an orphaned one, whose text the author removed.
     let doc = &docs[0];
     assert_eq!(doc["comments"], json!({ "open": 3, "resolved": 1 }), "{doc:#}");
-    assert_eq!(doc["suggestions"], json!({ "accepted": 2, "open": 6, "rejected": 1, "withdrawn": 1 }), "{doc:#}");
+    assert_eq!(doc["suggestions"], json!({ "accepted": 2, "open": 7, "rejected": 1, "withdrawn": 1 }), "{doc:#}");
     assert_eq!((doc["approved"].clone(), doc["stale"].clone()), (json!(2), json!(1)), "{doc:#}");
-    for broken in ["orphaned", "conflicted"] {
-        assert_eq!(doc[broken], 0, "{broken}: {doc:#}");
-    }
+    assert_eq!((doc["orphaned"].clone(), doc["conflicted"].clone()), (json!(1), json!(0)), "{doc:#}");
     let all = annox(dir.path(), &["list", "--all", "postmortem.md"]);
     let all = all.as_array().unwrap();
     let open = |quote: &str| all.iter().filter(|a| a["status"] == "open" && a["quote"] == quote).count();
@@ -81,5 +80,7 @@ fn the_example_still_reads_the_same() {
     let reverted = reverted.expect("the accepted suggestion that's reverted")["id"].clone();
     assert!(all.iter().any(|a| a["status"] == "open" && a["reverts"] == reverted), "an open revert: {all:#?}");
     let stale: Vec<_> = all.iter().filter(|a| a["status"] == "open" && a["applicable"] == false).collect();
-    assert_eq!(stale.len(), 1, "{stale:#?}");
+    assert_eq!(stale.len(), 2, "stale and orphaned: {stale:#?}");
+    let orphan = all.iter().find(|a| a["resolution"] == "orphaned").expect("an orphaned suggestion");
+    assert_eq!((orphan["kind"].as_str(), orphan["suggested"].is_object()), (Some("suggestion"), false), "{orphan:#}");
 }

@@ -1,0 +1,31 @@
+{
+  "id": "01a207c2-e1f9-7512-9a3e-2058b181be53",
+  "annotation": "01a207c2-e1f9-7512-9a3e-2058b181be53",
+  "after": [],
+  "type": "create",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-11-23T09:35:42Z",
+  "body": "A timestamp, so it lines up with the timeline.",
+  "edit": {
+    "replacement": "at 14:27, 15 minutes after the alert"
+  },
+  "kind": "suggestion",
+  "target": {
+    "path": "postmortem.md",
+    "selectors": {
+      "position": {
+        "end": 1889,
+        "start": 1872
+      },
+      "quote": {
+        "exact": "within 15 minutes",
+        "prefix": "ort posted a status page update ",
+        "suffix": ".\n\n## What went wrong\n\n- It took"
+      }
+    },
+    "version": "sha256:465f348ac405fc40f307f8989719863be042393fc7753f57c20a46da05a6d6ca"
+  }
+}
