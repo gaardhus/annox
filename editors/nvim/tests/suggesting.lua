@@ -409,6 +409,31 @@ vim.cmd("Annox! reject")
 wait("multi-line suggestion rejected", function()
   return #suggestions() == 0
 end)
+
+-- Suggesting on a multi-line selection asks for the text in a float, since
+-- one-line inputs can't hold it.
+local input = vim.ui.input
+vim.ui.input = function()
+  check(false, "a multi-line default went to vim.ui.input")
+end
+annox.suggest({ range = { start = { line = 0, character = 4 }, ["end"] = { line = 1, character = 9 } } })
+vim.ui.input = input
+check(vim.api.nvim_win_get_config(0).relative ~= "", "suggest on lines opens a float")
+check(
+  vim.deep_equal(vim.api.nvim_buf_get_lines(0, 0, -1, false), { "two three", "four five" }),
+  "the float holds the selection: " .. vim.inspect(vim.api.nvim_buf_get_lines(0, 0, -1, false))
+)
+vim.api.nvim_buf_set_lines(0, 0, -1, false, { "two 3", "for five" })
+vim.api.nvim_feedkeys(vim.keycode("<Esc>"), "xt", false)
+check(vim.api.nvim_get_current_buf() == buf, "Esc closes the float")
+wait("suggestion from the float", function()
+  local s = suggestions()
+  return #s == 1 and s[1].edit.replacement == "two 3\nfor five"
+end)
+vim.cmd("Annox! reject")
+wait("float suggestion rejected", function()
+  return #suggestions() == 0
+end)
 vim.api.nvim_buf_set_lines(buf, 0, -1, false, before_lines)
 annox.config.inline_suggestions = false
 

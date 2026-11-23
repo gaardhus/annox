@@ -174,10 +174,15 @@ local function with_annotation(opts, keep, fn)
   end
 end
 
---- Calls `fn(text)` with `value`, or asks for it.
+--- Calls `fn(text)` with `value`, or asks for it: on one line, or in a float
+--- when `default` spans lines (a multi-line selection to suggest on).
 local function with_input(value, prompt, default, fn)
   if value then
     return fn(value)
+  end
+  if type(default) == "string" and default:find("\n") then
+    -- Required here: annox.edit requires this module.
+    return require("annox.edit").input(prompt, default, fn)
   end
   vim.ui.input({ prompt = prompt, default = default }, function(text)
     if text and text ~= "" then

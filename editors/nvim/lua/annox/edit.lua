@@ -114,6 +114,28 @@ local function open_edit_windows(edit_buf, title, old)
   return layout
 end
 
+--- Asks for multi-line text in a float holding `default`, the way
+--- `vim.ui.input` asks for one line (which can't hold, and with some
+--- providers errors on, a default with newlines). Esc submits, `:q!` cancels;
+--- `fn` is called with the text unless it is empty.
+function M.input(prompt, default, fn)
+  local filetype = vim.bo.filetype
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.bo[buf].bufhidden = "wipe"
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(default or "", "\n"))
+  vim.bo[buf].filetype = filetype
+  local title = " " .. prompt:gsub(":?%s*$", "") .. " (Esc submits, :q! cancels) "
+  local layout = open_edit_windows(buf, title, "")
+  vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, { buffer = buf, callback = layout })
+  vim.keymap.set("n", "<Esc>", function()
+    local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+    vim.api.nvim_win_close(0, true)
+    if text ~= "" then
+      fn(text)
+    end
+  end, { buffer = buf, desc = "annox: submit" })
+end
+
 --- Edits, in a floating window, the text of the comment under the cursor, or
 --- the suggested text or explanation of the suggestion, or the text of one of
 --- their replies, asking which. `opts.field` ("replacement" or "body") picks
