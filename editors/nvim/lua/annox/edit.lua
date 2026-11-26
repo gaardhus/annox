@@ -23,12 +23,18 @@ local M = {}
 
 local word_ns = vim.api.nvim_create_namespace("annox_words")
 
---- Opens `edit_buf` in a float by the cursor, sized to its wrapped text, with
+--- Opens `edit_buf` in a float by the cursor (or under window `below`), sized
+--- to its wrapped text and at least as wide as `title`, with
 --- `old` (if any) shown read-only in red in a float stacked above it, the
 --- changed words marked in both. Closing the edit window closes both. Returns
 --- a function that re-sizes and re-marks them.
-local function open_edit_windows(edit_buf, title, old)
+local function open_edit_windows(edit_buf, title, old, below)
   local anchor = vim.fn.screenpos(0, vim.fn.line("."), vim.fn.col("."))
+  if below and vim.api.nvim_win_is_valid(below) then
+    -- Just under window `below` and its border, in screenpos()'s terms.
+    local pos = vim.api.nvim_win_get_position(below)
+    anchor = { row = pos[1] + vim.api.nvim_win_get_height(below) + 2, col = pos[2] + 1 }
+  end
   local old_buf
   if old ~= "" then
     old_buf = vim.api.nvim_create_buf(false, true)
@@ -43,7 +49,8 @@ local function open_edit_windows(edit_buf, title, old)
   vim.b[edit_buf].annox_own_float = true
 
   local function width()
-    local w = 20
+    -- Wide enough for the title, which says how to save and cancel.
+    local w = math.max(20, vim.fn.strdisplaywidth(title) + 2)
     for _, buf in ipairs({ edit_buf, old_buf }) do
       for _, l in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
         w = math.max(w, vim.fn.strdisplaywidth(l) + 2)
@@ -114,26 +121,52 @@ local function open_edit_windows(edit_buf, title, old)
   return layout
 end
 
+--- Maps Esc (normal mode) and Ctrl+Enter (insert and normal mode, where the
+--- terminal reports it) in `buf` to `fn`, ending insert mode first.
+local function map_submit(buf, fn, desc)
+  vim.keymap.set("n", "<Esc>", fn, { buffer = buf, desc = desc })
+  vim.keymap.set({ "n", "i" }, "<C-CR>", function()
+    vim.cmd.stopinsert()
+    fn()
+  end, { buffer = buf, desc = desc })
+end
+
 --- Asks for multi-line text in a float holding `default`, the way
 --- `vim.ui.input` asks for one line (which can't hold, and with some
---- providers errors on, a default with newlines). Esc submits, `:q!` cancels;
---- `fn` is called with the text unless it is empty.
-function M.input(prompt, default, fn)
-  local filetype = vim.bo.filetype
+--- providers errors on, a default with newlines, and which runs long text
+--- off to the side). Esc or Ctrl+Enter submits, `:q!` cancels; `fn` is called
+--- with the text unless it is empty. Starts in insert mode when empty.
+--- opts: { filetype?, below? (a window to open under), on_close? (called
+--- however the float closes, before `fn`) }
+function M.input(prompt, default, fn, opts)
+  opts = opts or {}
+  local filetype = opts.filetype or vim.bo.filetype
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = "wipe"
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.split(default or "", "\n"))
   vim.bo[buf].filetype = filetype
   local title = " " .. prompt:gsub(":?%s*$", "") .. " (Esc submits, :q! cancels) "
-  local layout = open_edit_windows(buf, title, "")
+  local layout = open_edit_windows(buf, title, "", opts.below)
+  local win = vim.api.nvim_get_current_win()
   vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, { buffer = buf, callback = layout })
-  vim.keymap.set("n", "<Esc>", function()
+  if opts.on_close then
+    vim.api.nvim_create_autocmd("WinClosed", {
+      pattern = tostring(win),
+      once = true,
+      -- Closing a window from WinClosed is not allowed.
+      callback = vim.schedule_wrap(opts.on_close),
+    })
+  end
+  map_submit(buf, function()
     local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-    vim.api.nvim_win_close(0, true)
+    vim.api.nvim_win_close(win, true)
     if text ~= "" then
       fn(text)
     end
-  end, { buffer = buf, desc = "annox: submit" })
+  end, "annox: submit")
+  if (default or "") == "" then
+    vim.cmd.startinsert()
+  end
 end
 
 --- Edits, in a floating window, the text of the comment under the cursor, or
@@ -190,7 +223,7 @@ function M.edit(opts)
     vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI" }, { buffer = edit_buf, callback = layout })
     -- Set when a save is refused, so Esc keeps the window and its text.
     local refused = false
-    vim.keymap.set("n", "<Esc>", function()
+    map_submit(edit_buf, function()
       if vim.bo[edit_buf].modified then
         vim.cmd.write()
         if refused then
@@ -198,7 +231,7 @@ function M.edit(opts)
         end
       end
       vim.api.nvim_win_close(0, true)
-    end, { buffer = edit_buf, desc = "annox: save and close" })
+    end, "annox: save and close")
     vim.api.nvim_create_autocmd("BufWriteCmd", {
       buffer = edit_buf,
       callback = function()

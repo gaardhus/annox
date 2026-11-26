@@ -286,14 +286,22 @@ local function with_annotation(opts, keep, fn)
 end
 
 --- Calls `fn(text)` with `value`, or asks for it: on one line, or in a float
---- when `default` spans lines (a multi-line selection to suggest on).
-local function with_input(value, prompt, default, fn)
+--- when `default` spans lines (a multi-line selection to suggest on) or the
+--- text is a Markdown body (`opts.markdown`), which may run long or span
+--- lines. `opts` goes on to `annox.edit.input`.
+local function with_input(value, prompt, default, fn, opts)
   if value then
     return fn(value)
   end
-  if type(default) == "string" and default:find("\n") then
+  opts = opts or {}
+  if opts.markdown or type(default) == "string" and default:find("\n") then
     -- Required here: annox.edit requires this module.
-    return require("annox.edit").input(prompt, default, fn)
+    return require("annox.edit").input(
+      prompt,
+      default,
+      fn,
+      vim.tbl_extend("force", opts, { filetype = opts.markdown and "markdown" or nil, markdown = nil })
+    )
   end
   vim.ui.input({ prompt = prompt, default = default }, function(text)
     if text and text ~= "" then

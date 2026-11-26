@@ -37,7 +37,7 @@ function M.comment(opts)
       body = body,
       ["local"] = opts["local"] or false,
     })
-  end)
+  end, { markdown = true })
 end
 
 --- Highlights `opts.range` or the visual selection: a comment with no body.
@@ -97,20 +97,21 @@ function M.reply(opts)
     end
     local a = find_annotation(bufnr, id)
     if opts.body or not a then
-      return with_input(opts.body, "Reply: ", nil, send)
+      return with_input(opts.body, "Reply: ", nil, send, { markdown = true })
     end
     local _, win = open_thread(a, bufnr)
-    -- The preview closes when its buffer is left; keep it up while the
-    -- input (often a float of its own) has focus.
+    -- The preview closes when its buffer is left; keep it up, with the input
+    -- under it, until the input closes.
     pcall(vim.api.nvim_del_augroup_by_name, "nvim.preview_window_" .. win)
-    vim.ui.input({ prompt = "Reply: " }, function(body)
-      if vim.api.nvim_win_is_valid(win) then
-        vim.api.nvim_win_close(win, true)
-      end
-      if body and body ~= "" then
-        send(body)
-      end
-    end)
+    with_input(nil, "Reply: ", nil, send, {
+      markdown = true,
+      below = win,
+      on_close = function()
+        if vim.api.nvim_win_is_valid(win) then
+          vim.api.nvim_win_close(win, true)
+        end
+      end,
+    })
   end)
 end
 

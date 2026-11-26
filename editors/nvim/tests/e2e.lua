@@ -90,13 +90,28 @@ local function floats()
   end, vim.api.nvim_list_wins())
 end
 local input = vim.ui.input
-vim.ui.input = function(_, on_confirm)
-  check(#floats() == 1, "expected the thread float during reply input")
-  on_confirm("Section 3.")
-end
-annox.reply()
-vim.ui.input = input
-check(#floats() == 0, "thread float should close after reply input")
+-- The reply is typed in a Markdown float, in insert mode, under the thread.
+local source_win = vim.api.nvim_get_current_win()
+-- Run as typed, so startinsert takes effect before the text arrives.
+vim.api.nvim_feedkeys(":lua require('annox').reply()\rSection 3.", "xt", false)
+check(#floats() == 2, "expected the thread float and the input float, got " .. #floats())
+local reply_win = vim.api.nvim_get_current_win()
+local thread_win = vim.tbl_filter(function(w)
+  return w ~= reply_win
+end, floats())[1]
+check(vim.bo.filetype == "markdown", "the reply float is Markdown: " .. vim.bo.filetype)
+check(
+  vim.api.nvim_win_get_position(reply_win)[1]
+    >= vim.api.nvim_win_get_position(thread_win)[1] + vim.api.nvim_win_get_height(thread_win) + 2,
+  "the reply float opens under the thread"
+)
+-- Ctrl+Enter submits from insert mode.
+vim.api.nvim_feedkeys(vim.keycode("<C-CR>"), "xt", false)
+check(vim.api.nvim_get_current_win() == source_win, "submitting closes the reply float")
+check(vim.api.nvim_get_mode().mode == "n", "submitting leaves insert mode")
+wait("thread float closed after reply input", function()
+  return #floats() == 0
+end)
 wait("reply", function()
   for _, a in ipairs(annotations()) do
     if a.id == comment.id then
@@ -104,6 +119,12 @@ wait("reply", function()
     end
   end
 end)
+-- Typed as is, so the float started in insert mode.
+for _, a in ipairs(annotations()) do
+  if a.id == comment.id then
+    check(a.replies[1].body == "Section 3.", "the reply as typed: " .. a.replies[1].body)
+  end
+end
 
 --- The reply's body once it differs from `old`.
 local function reply_body(old)
