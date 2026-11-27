@@ -57,6 +57,20 @@ local function range(line, s, e)
   return { start = { line = line, character = s }, ["end"] = { line = line, character = e } }
 end
 
+-- While the comment is typed, its text stays marked; cancelling clears it.
+local target_ns = vim.api.nvim_get_namespaces().annox_target
+annox.comment({ range = range(1, 0, 12) })
+check(vim.api.nvim_get_current_buf() ~= buf, "comment opens a float")
+local marks = vim.api.nvim_buf_get_extmarks(buf, target_ns, 0, -1, { details = true })
+check(
+  #marks == 1 and marks[1][2] == 1 and marks[1][3] == 0 and marks[1][4].end_col == 12,
+  "the commented text is marked: " .. vim.inspect(marks)
+)
+vim.cmd("quit!")
+wait("target mark cleared", function()
+  return #vim.api.nvim_buf_get_extmarks(buf, target_ns, 0, -1, {}) == 0
+end)
+
 annox.comment({ range = range(1, 0, 12), body = "Which section?" })
 wait("comment", function()
   return #annotations() == 1

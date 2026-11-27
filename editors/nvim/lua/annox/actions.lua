@@ -20,6 +20,30 @@ local is_unread = util.is_unread
 
 local M = {}
 
+local target_ns = vim.api.nvim_create_namespace("annox_target")
+
+--- Marks `range` in `bufnr` with the Visual highlight, so the text being
+--- commented on stays shown once the selection is gone. Returns a function
+--- that clears the mark.
+local function mark_target(bufnr, range)
+  local enc = client_for(bufnr).offset_encoding
+  local sr, sc = range.start.line, byte_col(bufnr, range.start, enc)
+  local er, ec = range["end"].line, byte_col(bufnr, range["end"], enc)
+  if sr == er and sc == ec then
+    return function() end
+  end
+  local id = vim.api.nvim_buf_set_extmark(bufnr, target_ns, sr, sc, {
+    end_row = er,
+    end_col = ec,
+    hl_group = "Visual",
+    -- Above the annotation tints, which may cover the same text.
+    priority = 1000,
+  })
+  return function()
+    pcall(vim.api.nvim_buf_del_extmark, bufnr, target_ns, id)
+  end
+end
+
 --- Creates a comment on `opts.range`, the visual selection, or the cursor.
 --- opts: { body?, range?, visual?, ["local"]? }
 function M.comment(opts)
@@ -29,6 +53,7 @@ function M.comment(opts)
     return request(bufnr)
   end
   local range = target_range(bufnr, opts)
+  local unmark = opts.body and function() end or mark_target(bufnr, range)
   with_input(opts.body, "Comment: ", nil, function(body)
     request(bufnr, "annox/create", {
       textDocument = { uri = vim.uri_from_bufnr(bufnr) },
@@ -37,7 +62,7 @@ function M.comment(opts)
       body = body,
       ["local"] = opts["local"] or false,
     })
-  end, { markdown = true })
+  end, { markdown = true, on_close = unmark })
 end
 
 --- Highlights `opts.range` or the visual selection: a comment with no body.
