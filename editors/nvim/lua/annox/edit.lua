@@ -23,10 +23,9 @@ local M = {}
 
 local word_ns = vim.api.nvim_create_namespace("annox_words")
 
---- Opens `edit_buf` in a float by the cursor (or under window `below`), sized
---- to its wrapped text and at least as wide as `title`, with
---- `old` (if any) shown read-only in red in a float stacked above it, the
---- changed words marked in both. Closing the edit window closes both. Returns
+--- Opens `edit_buf` in a float by the cursor (or under window `below`), as
+--- tall as its wrapped text, with `old` (if any) shown read-only in red in a
+--- float stacked above it, the changed words marked in both. Closing the edit window closes both. Returns
 --- a function that re-sizes and re-marks them.
 local function open_edit_windows(edit_buf, title, old, below)
   local anchor = vim.fn.screenpos(0, vim.fn.line("."), vim.fn.col("."))
@@ -48,17 +47,17 @@ local function open_edit_windows(edit_buf, title, old, below)
   end
   vim.b[edit_buf].annox_own_float = true
 
-  local function width()
-    -- Wide enough for the title, which says how to save and cancel.
-    local w = math.max(20, vim.fn.strdisplaywidth(title) + 2)
-    for _, buf in ipairs({ edit_buf, old_buf }) do
-      for _, l in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
-        w = math.max(w, vim.fn.strdisplaywidth(l) + 2)
-      end
+  -- Fixed once open, wide enough for the title (which says how to save and
+  -- cancel), the text, and a comfortable line to type on: re-sizing to the
+  -- text would widen the window with every key typed.
+  local w = math.max(60, vim.fn.strdisplaywidth(title) + 2)
+  for _, buf in ipairs({ edit_buf, old_buf }) do
+    for _, l in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+      w = math.max(w, vim.fn.strdisplaywidth(l) + 2)
     end
-    return math.min(w, math.floor(vim.o.columns * 0.8))
   end
-  local base = { relative = "editor", row = 0, col = 0, width = width(), height = 1, border = "rounded" }
+  w = math.min(w, math.floor(vim.o.columns * 0.8))
+  local base = { relative = "editor", row = 0, col = 0, width = w, height = 1, border = "rounded" }
   local old_win = old_buf
     and vim.api.nvim_open_win(
       old_buf,
@@ -83,7 +82,6 @@ local function open_edit_windows(edit_buf, title, old, below)
       mark_words(old_buf, word_ns, del, "AnnoxWordDeletion", 0, 0)
       mark_words(edit_buf, word_ns, add, "AnnoxWordInsertion", 0, 0)
     end
-    local w = width()
     local avail = vim.o.lines - vim.o.cmdheight - 1
     local function fit(win, extra, cap)
       vim.api.nvim_win_set_width(win, w)
