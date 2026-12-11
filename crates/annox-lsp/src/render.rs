@@ -42,6 +42,7 @@ pub fn of(command: &Command) -> Render {
         Command::Report { verbose: true, .. } => Box::new(report_verbose),
         Command::Report { .. } => Box::new(report),
         Command::History { .. } => Box::new(history),
+        Command::Blame { .. } => Box::new(blame),
         Command::Log { .. } => Box::new(log),
         Command::Comment { .. } => Box::new(|v| created("Commented on", v)),
         Command::Highlight { .. } => Box::new(|v| created("Highlighted", v)),
@@ -201,6 +202,13 @@ fn thread(t: &Value, width: usize) -> String {
         let mark = if reply["unread"] == json!(true) { paint(style::ACCENT, "↳ ") } else { "↳ ".to_owned() };
         out.push_str(&said(&indent, &mark, &reply["author"], str(&reply["body"]), &reply["reactions"]));
     }
+    if let Some(by) = t["acceptedBy"].as_object() {
+        out.push_str(&format!(
+            "{indent}{} {}\n",
+            paint(style::AUTHOR, name(&by["author"])),
+            paint(style::MUTED, format!("accepted it on {}", date(&by["time"])))
+        ));
+    }
     if let Some(suggested) = t["suggested"].as_object() {
         out.push_str(&format!(
             "{indent}{}\n",
@@ -243,6 +251,91 @@ fn reactions(reactions: &Value) -> String {
     let counts: Vec<String> =
         reactions.iter().map(|(emoji, who)| format!("{emoji} {}", who.as_array().map_or(0, Vec::len))).collect();
     format!("  {}", paint(style::MUTED, counts.join(" ")))
+}
+
+/// The date of an RFC 3339 time, such as `2026-12-02`.
+fn date(time: &Value) -> &str {
+    str(time).split('T').next().unwrap_or_default()
+}
+
+/// `blame`'s output as text: like `git blame`, each line with its commit's
+/// id, author and date when there's git, then its number and text. Under the
+/// first line of each accepted suggestion, what it replaced and who suggested
+/// and accepted it; the lines it's on are marked.
+pub fn blame(v: &Value) -> String {
+    let lines = v["lines"].as_array().map_or(&[][..], Vec::as_slice);
+    let suggestions: Vec<&Value> = v["suggestions"].as_array().into_iter().flatten().collect();
+    let git = v["git"] == json!(true);
+    let commit_name = |l: &Value| match l["commit"]["author"]["name"].as_str() {
+        Some(name) => name.to_owned(),
+        None => "not committed".to_owned(),
+    };
+    let author_width = lines.iter().map(|l| commit_name(l).chars().count()).max().unwrap_or(0);
+    let number_width = lines.last().and_then(|l| l["line"].as_u64()).map_or(1, |n| n.to_string().len());
+    // Hash, author and date, then the number and the mark.
+    let git_width = if git { 7 + 2 + author_width + 2 + 10 + 2 } else { 0 };
+    let indent = " ".repeat(git_width + number_width + 3);
+    let first_shown = lines.first().and_then(|l| l["line"].as_u64()).unwrap_or(0);
+    let mut out = String::new();
+    for l in lines {
+        let number = l["line"].as_u64().unwrap_or(0);
+        if git {
+            let commit = &l["commit"];
+            let (hash, author) = match commit["id"].as_str() {
+                Some(id) => (paint(style::ACCENT, id.get(..7).unwrap_or(id)), paint(style::AUTHOR, commit_name(l))),
+                None => (paint(style::MUTED, "-------"), paint(style::MUTED, commit_name(l))),
+            };
+            let pad = " ".repeat(author_width - commit_name(l).chars().count());
+            out.push_str(&format!(
+                "{hash}  {author}{pad}  {}  ",
+                paint(style::MUTED, format!("{:10}", date(&commit["time"])))
+            ));
+        }
+        let ids = l["suggestions"].as_array().map_or(&[][..], Vec::as_slice);
+        let mark = if ids.is_empty() { " ".to_owned() } else { paint(style::DONE, "•") };
+        out.push_str(&format!(
+            "{}{mark} {}\n",
+            paint(style::MUTED, format!("{number:>number_width$} ")),
+            str(&l["text"])
+        ));
+        for s in suggestions.iter().filter(|s| ids.contains(&s["id"])) {
+            let starts = s["lines"][0].as_u64().unwrap_or(0);
+            if starts == number || (number == first_shown && starts < number) {
+                out.push_str(&format!("{indent}{}\n", credit(s)));
+            }
+        }
+    }
+    out
+}
+
+/// What an accepted suggestion in `blame` changed, and who suggested and
+/// accepted it.
+fn credit(s: &Value) -> String {
+    let (quote, replacement) = (str(&s["quote"]), str(&s["replacement"]));
+    let change = match (quote.is_empty(), replacement.is_empty()) {
+        (_, true) => format!("deleted {}", paint(style::PROBLEM, quoted(quote))),
+        (true, false) => format!("inserted {}", paint(style::DONE, quoted(replacement))),
+        _ => format!("{} → {}", paint(style::PROBLEM, quoted(quote)), paint(style::DONE, quoted(replacement))),
+    };
+    let by = &s["acceptedBy"];
+    let who = if by["author"]["id"] == s["author"]["id"] {
+        format!("{} {}", paint(style::AUTHOR, name(&s["author"])), paint(style::MUTED, "suggested and accepted it"))
+    } else {
+        format!(
+            "{} {} {} {}",
+            paint(style::AUTHOR, name(&s["author"])),
+            paint(style::MUTED, "suggested it,"),
+            paint(style::AUTHOR, name(&by["author"])),
+            paint(style::MUTED, "accepted it"),
+        )
+    };
+    let mut parts =
+        vec![format!("↳ {change}"), format!("{who} {}", paint(style::MUTED, format!("on {}", date(&by["time"]))))];
+    if let Some(reverts) = s["reverts"].as_str() {
+        parts.push(paint(style::MUTED, format!("reverts {reverts}")));
+    }
+    parts.push(paint(style::MUTED, str(&s["id"])));
+    parts.join("  ")
 }
 
 /// What `accept` prints.

@@ -16,7 +16,7 @@ fn setup(doc: &str) -> tempfile::TempDir {
 
 fn try_annox(cwd: &Path, args: &[&str]) -> anyhow::Result<Value> {
     let mut args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-    if !matches!(args[0].as_str(), "init" | "list" | "show" | "history" | "log" | "report" | "commit") {
+    if !matches!(args[0].as_str(), "init" | "list" | "show" | "history" | "log" | "report" | "commit" | "blame") {
         args.extend(["--author".into(), "urn:test:agent".into(), "--name".into(), "Agent".into()]);
     }
     cli::run(&args, cwd)
@@ -774,6 +774,130 @@ fn log_lists_and_follows_every_event() {
 /// A renderer's output without its colors.
 fn plain(text: String) -> String {
     anstream::adapter::strip_str(&text).to_string()
+}
+
+#[test]
+fn list_by_lines_includes_closed_annotations() {
+    let dir = setup(DOC);
+    let d = dir.path();
+    let ids = |args: &[&str]| -> Vec<String> { annox(d, args).as_array().unwrap().iter().map(id).collect() };
+    annox(d, &["comment", "paper.md", "--quote", "Section 3", "--body", "Which?"]);
+    let accepted = id(&annox(d, &["suggest", "paper.md", "--quote", "The bound", "--replace", "This bound"]));
+    annox(d, &["accept", &accepted]);
+    let open = id(&annox(d, &["comment", "paper.md", "--quote", "is tight.", "--occurrence", "2", "--body", "x"]));
+
+    assert_eq!(ids(&["list", "paper.md", "--lines", "2"]), vec![accepted.clone(), open.clone()]);
+    assert_eq!(ids(&["list", "paper.md", "--lines", "2,"]).len(), 2);
+    assert_eq!(ids(&["list", "paper.md", "--lines", "2,9"]).len(), 2, "stops at the last line");
+    assert_eq!(ids(&["list", "paper.md", "--lines", "1,2"]).len(), 3);
+    assert_eq!(ids(&["list", "paper.md", "--lines", "2", "--status", "open"]), vec![open]);
+    let shown = &annox(d, &["list", "paper.md", "--lines", "2"])[0];
+    assert_eq!(shown["acceptedBy"]["author"]["id"], "urn:test:agent");
+    assert!(text(d, &["show", &accepted]).contains("Agent accepted it on "));
+
+    assert!(error(d, &["list", "paper.md", "--lines", "3"]).contains("the file has 2 lines"));
+    assert!(error(d, &["list", "paper.md", "--lines", "2,1"]).contains("ends before it starts"));
+    assert!(error(d, &["list", "paper.md", "--lines", "0"]).contains("numbered from 1"));
+    assert!(error(d, &["list", "--lines", "1"]).contains("FILE"));
+}
+
+/// Accepts suggestion `id` as Sam, rather than as the test's agent.
+fn accept_as_sam(cwd: &Path, id: &str) {
+    let args = ["accept", id, "--author", "mailto:sam@example.com", "--name", "Sam"].map(String::from);
+    cli::run(&args, cwd).unwrap();
+}
+
+#[test]
+fn blame_credits_accepted_suggestions() {
+    let dir = setup("one teh two\nthree four\nfive six\nseven\n");
+    let d = dir.path();
+    let typo = id(&annox(d, &["suggest", "paper.md", "--quote", "teh", "--replace", "the"]));
+    accept_as_sam(d, &typo);
+    let split = id(&annox(d, &["suggest", "paper.md", "--quote", "four", "--replace", "four\nfour and a half"]));
+    accept_as_sam(d, &split);
+    // Reverted, so its text is gone and the revert is credited instead.
+    let six = id(&annox(d, &["suggest", "paper.md", "--quote", "six", "--replace", "6"]));
+    accept_as_sam(d, &six);
+    let revert = annox(d, &["revert", &six, "--accept"]);
+    // Edited after it was accepted, so it's no longer what Sam accepted.
+    let seven = id(&annox(d, &["suggest", "paper.md", "--quote", "seven", "--replace", "seventh"]));
+    accept_as_sam(d, &seven);
+    let path = d.join("paper.md");
+    std::fs::write(&path, std::fs::read_to_string(&path).unwrap().replace("seventh", "eighth")).unwrap();
+
+    let blame = annox(d, &["blame", "paper.md"]);
+    assert_eq!(blame["git"], false, "not a repository");
+    let lines = blame["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 5);
+    assert!(lines.iter().all(|l| l["commit"].is_null()));
+    let on = |n: usize| -> Vec<String> {
+        lines[n - 1]["suggestions"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!((on(1), on(2), on(3)), (vec![typo.clone()], vec![split.clone()], vec![split.clone()]));
+    assert_eq!(on(4), vec![revert["id"].as_str().unwrap().to_owned()]);
+    assert!(on(5).is_empty(), "{blame}");
+    let credited = &blame["suggestions"][0];
+    assert_eq!(
+        (&credited["author"]["id"], &credited["acceptedBy"]["author"]["name"]),
+        (&"urn:test:agent".into(), &"Sam".into())
+    );
+
+    let lines = annox(d, &["blame", "paper.md", "-L", "3,4"]);
+    assert_eq!(
+        lines["lines"].as_array().unwrap().iter().map(|l| l["line"].as_u64().unwrap()).collect::<Vec<_>>(),
+        [3, 4]
+    );
+    let shown = text(d, &["blame", "paper.md", "-L", "3,4"]);
+    // The split is noted on line 3, the first shown, though it starts on line 2.
+    assert!(
+        shown.starts_with(
+            "3 • four and a half\n    ↳ “four” → “four four and a half”  Agent suggested it, Sam accepted it on "
+        ),
+        "{shown}"
+    );
+    assert!(shown.contains("4 • five six\n    ↳ “6” → “six”  Agent suggested and accepted it on "), "{shown}");
+    assert!(shown.contains(&format!("reverts {six}")), "{shown}");
+    assert!(error(d, &["blame", "paper.md", "-L", "6"]).contains("the file has 5 lines"));
+}
+
+#[test]
+fn blame_names_git_commits() {
+    let dir = tempfile::tempdir().unwrap();
+    let d = dir.path();
+    let git = |args: &[&str]| {
+        let status = std::process::Command::new("git")
+            .args(["-c", "user.name=Ann", "-c", "user.email=ann@example.com"])
+            .args(args)
+            .current_dir(d)
+            .status()
+            .unwrap();
+        assert!(status.success(), "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    std::fs::write(d.join("paper.md"), "teh first line\nthe second line\n").unwrap();
+    annox(d, &["init"]);
+    git(&["add", "paper.md"]);
+    git(&["commit", "-q", "-m", "Draft"]);
+    let typo = id(&annox(d, &["suggest", "paper.md", "--quote", "teh", "--replace", "the"]));
+    accept_as_sam(d, &typo);
+
+    let blame = annox(d, &["blame", "paper.md"]);
+    assert_eq!(blame["git"], true);
+    assert!(blame["lines"][0]["commit"].is_null(), "accepted, not committed yet");
+    let commit = &blame["lines"][1]["commit"];
+    assert_eq!((&commit["author"]["name"], &commit["author"]["email"]), (&"Ann".into(), &"ann@example.com".into()));
+    assert_eq!(commit["summary"], "Draft");
+    assert!(commit["time"].as_str().unwrap().ends_with('Z'));
+
+    let shown = text(d, &["blame", "paper.md"]);
+    let short = &commit["id"].as_str().unwrap()[..7];
+    let date = &commit["time"].as_str().unwrap()[..10];
+    assert!(shown.starts_with("-------  not committed              1 • the first line\n"), "{shown}");
+    assert!(shown.contains(&format!("{short}  Ann            {date}  2   the second line\n")), "{shown}");
+
+    // Not tracked by git: no commits, and no error.
+    std::fs::write(d.join("notes.md"), "notes\n").unwrap();
+    assert_eq!(annox(d, &["blame", "notes.md"])["git"], false);
 }
 
 #[test]

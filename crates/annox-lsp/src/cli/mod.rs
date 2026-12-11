@@ -19,13 +19,15 @@ use clap::Parser;
 use serde_json::{json, Map, Value};
 
 mod args;
+mod blame;
 mod commit;
 mod config;
 mod report;
 mod watch;
 
 use args::Cli;
-pub use args::{Author, Command, Filter, Meta, MoveTo, Quote, Watch};
+pub use args::{Author, Command, Filter, Lines, Meta, MoveTo, Quote, Watch};
+use blame::blame;
 use commit::commit;
 pub use commit::commit_workspace;
 use config::config;
@@ -68,6 +70,7 @@ pub fn execute(command: Command, cwd: &Path) -> anyhow::Result<Value> {
         }
         Command::Show { id } => show(&id, &cwd),
         Command::History { id } => history(&id, &cwd),
+        Command::Blame { file, lines } => blame(&file, lines, &cwd),
         Command::Comment { file, at, body, meta, author } => {
             create(&file, &at, None, Some(&body), &meta, &author, &cwd)
         }
@@ -287,6 +290,39 @@ fn line_of(text: &Text, at: usize) -> usize {
     1 + text.chars[..at].iter().filter(|&&c| c == '\n').count()
 }
 
+/// The code-point offset each line of `text` starts at. A line break that
+/// ends the text doesn't start another line, as in an editor.
+fn line_starts(text: &Text) -> Vec<usize> {
+    let n = text.len();
+    let breaks = text.chars.iter().enumerate().filter(|&(i, &c)| c == '\n' && i + 1 < n).map(|(i, _)| i + 1);
+    (n > 0).then_some(0).into_iter().chain(breaks).collect()
+}
+
+/// The first and last line of `lines` in `text`, 1-based: the whole text
+/// without `lines`. A range that runs past the last line stops there.
+fn line_span(text: &Text, lines: Option<Lines>) -> anyhow::Result<(usize, usize)> {
+    let count = line_starts(text).len();
+    let Lines { start, end } = lines.unwrap_or(Lines { start: 1, end: None });
+    let end = end.map_or(count, |end| end.min(count));
+    if lines.is_some() && start > count {
+        bail!("the file has {}", if count == 1 { "1 line".to_owned() } else { format!("{count} lines") });
+    }
+    Ok((start, end))
+}
+
+/// The code-point range of `lines` in `text`, without the last one's line
+/// break.
+fn line_range(text: &Text, lines: Lines) -> anyhow::Result<(usize, usize)> {
+    let (first, last) = line_span(text, Some(lines))?;
+    let starts = line_starts(text);
+    let end = match starts.get(last) {
+        Some(next) => next - 1,
+        None if text.chars.last() == Some(&'\n') => text.len() - 1,
+        None => text.len(),
+    };
+    Ok((starts[first - 1], end))
+}
+
 /// Creates a comment, or a suggestion when there's a `replacement`.
 fn create(
     file: &str,
@@ -351,15 +387,18 @@ fn list(
     let mut out = Vec::new();
     for path in paths {
         let text = std::fs::read_to_string(ws.root.join(&path)).ok().map(|raw| Text::from_raw(&raw));
-        let quoted = match (&filter.quote, &text) {
-            (Some(quote), Some(text)) => {
+        // The text that --quote or --lines picks.
+        let around = match (&filter.quote, filter.lines, &text) {
+            (None, None, _) => None,
+            (_, _, None) => bail!("can't read {path}"),
+            (Some(quote), _, Some(text)) => {
                 let at = Quote { quote: quote.clone(), occurrence: filter.occurrence };
                 Some((text, find_quote(text, &at)?))
             }
-            (Some(_), None) => bail!("can't read {path}"),
-            (None, _) => None,
+            (None, Some(lines), Some(text)) => Some((text, line_range(text, lines)?)),
         };
-        let states = index.load(&path).derive();
+        let loaded = index.load(&path);
+        let states = loaded.derive();
         for (id, state) in &states {
             if state["kind"] == "reply" {
                 continue;
@@ -367,18 +406,18 @@ fn list(
             let is_closed = state["status"] != "open";
             let deleted = state["deleted"] != json!(false);
             let status_ok = if filter.status.is_empty() {
-                all || closed || quoted.is_some() || filter.unread || !is_closed
+                all || closed || around.is_some() || filter.unread || !is_closed
             } else {
                 filter.status.iter().any(|s| state["status"] == json!(s))
             };
             if !status_ok || (deleted && !all) || !filter.matches_state(state) {
                 continue;
             }
-            let mut view = item(id, state, &path, text.as_ref(), &states, &index, all);
+            let mut view = item(id, state, &path, text.as_ref(), &states, &loaded.events, &index, all);
             if !mark_unread(&mut view, &unread) && filter.unread {
                 continue;
             }
-            if let Some((text, around)) = quoted {
+            if let Some((text, around)) = around {
                 let target = serde_json::from_value(state["target"].clone()).ok();
                 match target.and_then(|target| suggestion::current_range(text, &target, state)) {
                     Some(range) if anchor::overlaps(range, around) => {
@@ -442,9 +481,10 @@ fn show(id: &str, cwd: &Path) -> anyhow::Result<Value> {
     };
     let path = document_path(&index, &id)?;
     let text = std::fs::read_to_string(ws.root.join(&path)).ok().map(|raw| Text::from_raw(&raw));
-    let states = index.load(&path).derive();
+    let loaded = index.load(&path);
+    let states = loaded.derive();
     let state = states.get(&id).ok_or_else(|| anyhow!("unknown annotation {id}"))?;
-    Ok(item(&id, state, &path, text.as_ref(), &states, &index, true))
+    Ok(item(&id, state, &path, text.as_ref(), &states, &loaded.events, &index, true))
 }
 
 /// Copies `reactions` and `approvals` from a derived state into a listed
@@ -463,13 +503,15 @@ fn add_reactions(view: &mut Value, state: &Value) {
 }
 
 /// One root annotation as listed: where it is now, and its thread, with
-/// deleted replies only when `deleted_replies`.
+/// deleted replies only when `deleted_replies`. `events` are its document's.
+#[allow(clippy::too_many_arguments)]
 fn item(
     id: &str,
     state: &Value,
     path: &str,
     text: Option<&Text>,
     states: &std::collections::BTreeMap<String, Value>,
+    events: &[Event],
     index: &Index,
     deleted_replies: bool,
 ) -> Value {
@@ -507,6 +549,9 @@ fn item(
     });
     if state["kind"] == "suggestion" {
         view["replacement"] = state["edit"]["replacement"].clone();
+    }
+    if state["status"] == "accepted" {
+        view["acceptedBy"] = accepted_by(events, id);
     }
     if let Some(reverts) = state.get("reverts") {
         view["reverts"] = reverts.clone();
@@ -546,6 +591,17 @@ fn item(
     }
     view["replies"] = json!(replies);
     view
+}
+
+/// Who accepted suggestion `id`, and when: `{ author, time }` from the last
+/// `status` event in its history that accepted it, or null. Unlike
+/// `editedBy`, it isn't part of the derived state (§2.5.6).
+fn accepted_by(events: &[Event], id: &str) -> Value {
+    annox_core::replay::ordered_events(events, id)
+        .iter()
+        .rev()
+        .find(|e| e.kind == "status" && e.field("status") == Some(&json!("accepted")))
+        .map_or(Value::Null, |e| json!({ "author": e.author, "time": e.time }))
 }
 
 /// Points an open annotation at new text: `retarget` for a suggestion, with

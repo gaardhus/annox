@@ -79,7 +79,7 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "list_annotations",
         command: "list",
-        description: "List annotations with their current line and quoted text, replies, and for suggestions the replacement and whether it can still be applied. Without `file`, lists every document in the workspace.",
+        description: "List annotations with their current line and quoted text, replies, and for suggestions the replacement and whether it can still be applied, or for accepted ones `acceptedBy`, who accepted it and when. Without `file`, lists every document in the workspace.",
         positional: &["file"],
         params: &[
             ("file", "string", false, "Only this file."),
@@ -95,6 +95,7 @@ const TOOLS: &[Tool] = &[
             ("unread", "boolean", false, "Only threads others changed since you last marked them read with mark_read: new annotations, replies, edits and status changes, closed threads included. Each annotation and reply has `unread`."),
             ("quote", "string", false, "Only annotations on this text, exactly as it appears in `file` (required), including resolved, accepted, rejected and withdrawn ones unless `status` is given: everything said about a passage. An accepted suggestion is on the text it put in."),
             OCCURRENCE,
+            ("lines", "string", false, "Only annotations on these lines of `file` (required), closed ones included as with `quote`: `N`, `N,M`, or `N,` for N to the end."),
         ],
         read_only: true,
     },

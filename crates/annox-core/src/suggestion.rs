@@ -116,14 +116,27 @@ pub fn applied_text_search(doc: &Text, target: &Anchor, replacement: &str) -> Op
 /// wrong match.
 pub fn current_range(doc: &Text, target: &Anchor, state: &Value) -> Option<(usize, usize)> {
     match state["edit"]["replacement"].as_str() {
-        Some(replacement) if state["status"] == "accepted" => {
-            let mut applied = target.clone();
-            applied.selectors.position.end = applied.selectors.position.start + replacement.chars().count();
-            applied.selectors.quote.exact = replacement.to_owned();
-            anchor::resolve(doc, &applied).range
-        }
+        Some(replacement) if state["status"] == "accepted" => anchor::resolve(doc, &applied(target, replacement)).range,
         _ => anchor::resolve(doc, target).range,
     }
+}
+
+/// Where the text an accepted suggestion put in is now, for saying who wrote
+/// it (`annox blame`). Like [`current_range`], but only while that text is
+/// still as it was put in, give or take whitespace: not where step 6 finds
+/// other text between its prefix and suffix, which someone edited since.
+pub fn applied_range(doc: &Text, target: &Anchor, replacement: &str) -> Option<(usize, usize)> {
+    let resolution = anchor::resolve(doc, &applied(target, replacement));
+    resolution.range.filter(|_| resolution.step != 6)
+}
+
+/// `target` with the replacement as its quote: the anchor of an accepted
+/// suggestion's text.
+fn applied(target: &Anchor, replacement: &str) -> Anchor {
+    let mut applied = target.clone();
+    applied.selectors.position.end = applied.selectors.position.start + replacement.chars().count();
+    applied.selectors.quote.exact = replacement.to_owned();
+    applied
 }
 
 #[cfg(test)]

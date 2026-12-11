@@ -112,6 +112,7 @@ Read:
   report     Summarize the annotations of FILE, or of every document, one line per document or author
   history    Print who did what to a thread (the annotation and its replies), and when, oldest first
   log        Print what everyone did to the annotations of FILE, or of every document, oldest first
+  blame      Print each line of FILE with its last git commit, and who suggested and accepted the suggestions in it
   watch      Print threads others changed for you as they change, until stopped
 
 Annotate:
@@ -175,10 +176,14 @@ To keep track of a workspace:
 
 ```sh
 annox list paper.md --quote "the bound is tight"   # everything on that text, closed annotations too
+annox list paper.md --lines 1,20                   # everything on lines 1 to 20
+annox blame paper.md                               # git blame, plus who suggested and accepted each change
 annox log --follow                                 # every event, by anyone, as it's written
 annox report --by author --verbose                 # who has what open, broken down by status
 annox commit --dry-run                             # what `annox commit` would commit
 ```
+
+`git blame` credits a line to whoever committed it, which after an accept is usually the person who accepted the suggestion, not the one who made it. `annox blame` prints what `git blame` says of each line, including changes not committed yet, and under it the accepted suggestions whose text is on that line: what each replaced, who suggested it, and who accepted it and when. It finds a suggestion's text the way `list --quote` does, so it's a best guess: text edited since it was accepted isn't credited, and the same words put in elsewhere can be taken for it. It only reads git. Outside a repository it still lists the suggestions.
 
 `annox list --unread` lists the threads others changed since you last read them, and every entry says whether it's `unread`. `annox read` marks threads read, and writing to a thread does too. What each author id has read is kept in the git-ignored `.annox/local/read.json`, so an agent with its own id (below) has its own unread list, and its reading doesn't mark anything read for you. `list --as ID` reads as another id.
 

@@ -42,11 +42,13 @@ annox list --broken                  # orphaned, or suggestions that can't be ap
 annox list --status resolved         # only these statuses (comma-separated)
 annox list --author ID / --not-author ID
 annox list paper.md --quote TEXT     # everything on this text, closed too: check before commenting
+annox list paper.md --lines 10,20    # everything on these lines, closed too
+annox blame paper.md -L 10,20        # each line's git commit, and who suggested and accepted the suggestions in it
 ```
 
 `--mine`, `--others` and `--unread` use your identity (see above). Every entry and reply has `unread`: whether it has changes by others you haven't marked read. Your read state is your own: the user's isn't affected by what you read.
 
-Each entry has `id`, `path`, `kind` (`comment` or `suggestion`), `status`, `author`, `body` (null for a highlight), `quote` (the text it's attached to, as it reads now), `line`, `resolution`, `editedBy` (who last changed the body and when, or null), and `replies`. Suggestions also have `replacement` and `applicable`, and `reverts` if they undo an accepted suggestion.
+Each entry has `id`, `path`, `kind` (`comment` or `suggestion`), `status`, `author`, `body` (null for a highlight), `quote` (the text it's attached to, as it reads now), `line`, `resolution`, `editedBy` (who last changed the body and when, or null), and `replies`. Suggestions also have `replacement` and `applicable`, and `reverts` if they undo an accepted suggestion. Accepted ones have `acceptedBy`, who accepted it and when.
 
 - `resolution: "orphaned"` means the quoted text is gone from the file. Fix it with `reattach` or `retarget` (below), or tell the user. If it has `suggested` (where the text probably went, as `line`, `quote`, and `score`: the share of its words found there), check that the suggested quote is the same passage reworded, then use `--suggested`. When it's unclear, ask the user rather than guessing.
 - `applicable: false` means the suggestion can't be applied as is. Use `retarget` to fix it.

@@ -68,6 +68,19 @@ pub enum Command {
         /// The annotation's id, as printed by `annox list`; a reply's shows its thread
         id: String,
     },
+    /// Print each line of FILE with its last git commit, and who suggested and accepted the suggestions in it
+    ///
+    /// The commit is the one `git blame` names, which is whoever committed the line, not who suggested it;
+    /// a line not committed yet has none, and outside git no line has one. A suggestion is on the lines its
+    /// replacement is found on now, as `annox list --quote` finds it, as long as that text hasn't been
+    /// edited since. Finding it is a best guess: the same text put in elsewhere can be taken for it.
+    Blame {
+        /// A document in the workspace
+        file: String,
+        /// Only these lines: N, N,M, or N, for N to the end
+        #[arg(short = 'L', long, value_name = "N[,M]")]
+        lines: Option<Lines>,
+    },
     /// Comment on a quote in FILE
     Comment {
         /// The document to annotate
@@ -320,6 +333,39 @@ pub struct Filter {
     /// Which occurrence of the quote to look at (1-based), when it appears more than once
     #[arg(long, value_name = "N", requires = "quote")]
     pub(super) occurrence: Option<usize>,
+    /// Only annotations on these lines of FILE, closed ones included, as with --quote: N, N,M, or N, for N to
+    /// the end
+    #[arg(long, value_name = "N[,M]", requires = "file", conflicts_with = "quote")]
+    pub(super) lines: Option<Lines>,
+}
+
+/// A range of lines, numbered from 1: `N`, `N,M`, or `N,` for line N to the
+/// last line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lines {
+    pub start: usize,
+    /// The last line, or None for the end of the file.
+    pub end: Option<usize>,
+}
+
+impl std::str::FromStr for Lines {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Lines, String> {
+        let number = |n: &str| match n.trim().parse::<usize>() {
+            Ok(n) if n > 0 => Ok(n),
+            _ => Err(format!("{n:?} isn't a line number; lines are numbered from 1")),
+        };
+        let (start, end) = match s.split_once(',') {
+            None => (number(s)?, Some(number(s)?)),
+            Some((start, "")) => (number(start)?, None),
+            Some((start, end)) => (number(start)?, Some(number(end)?)),
+        };
+        if end.is_some_and(|end| end < start) {
+            return Err(format!("{s:?} ends before it starts"));
+        }
+        Ok(Lines { start, end })
+    }
 }
 
 /// Options of a new comment or suggestion.

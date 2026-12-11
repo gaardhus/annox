@@ -93,7 +93,7 @@ enum Command {
 
 /// The subcommands under each heading of `annox --help`, in order.
 const GROUPS: &[(&str, &[&str])] = &[
-    ("Read", &["list", "show", "report", "history", "log", "watch"]),
+    ("Read", &["list", "show", "report", "history", "log", "blame", "watch"]),
     ("Annotate", &["comment", "highlight", "suggest", "reply", "edit"]),
     ("Review", &["status", "react", "accept", "revert", "retarget", "reattach", "delete", "restore", "read"]),
     ("Workspace", &["init", "commit"]),
