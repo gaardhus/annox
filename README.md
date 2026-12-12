@@ -237,7 +237,17 @@ In [pi](https://pi.dev), the [annox extension](harnesses/pi/README.md) does the 
 
 In [OpenCode 2](https://opencode.ai), install the [annox server plugin](harnesses/opencode/README.md) and run `/annox-watch` to answer threads mentioning `@opencode`. Run `/annox-watch off` before leaving because the server can keep watching after you close the terminal.
 
-For [Antigravity CLI](harnesses/README.md#antigravity-cli), start a dedicated streaming session with `python3 /path/to/annox/harnesses/live/watch.py antigravity`. Use `gemini` or `cursor` instead for [Gemini CLI or Cursor over ACP](harnesses/README.md#gemini-cli-cursor-and-other-acp-agents). Mention `@antigravity`, `@gemini` or `@cursor` in a comment and save.
+For [Antigravity CLI](harnesses/README.md#antigravity-cli), start a dedicated streaming session with `python3 /path/to/annox/harnesses/live/watch.py antigravity`. Mention `@antigravity` in a comment and save.
+
+### Agent Client Protocol (ACP)
+
+The [ACP watcher](harnesses/README.md#acp) connects annox to compatible agents without a custom extension. It starts a dedicated session in your project and sends the agent each matching thread ID. Use the Gemini CLI or Cursor presets, or pass an ACP server command after `--acp`.
+
+```sh
+python3 /path/to/annox/harnesses/live/watch.py gemini
+```
+
+Wait for “session ready”, then comment `@gemini Can you clarify this?` and save. Press Ctrl+C to stop.
 
 ## Live sync
 

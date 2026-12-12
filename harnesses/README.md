@@ -12,10 +12,10 @@ The skill teaches your agent to use the annox CLI when you ask for a review. Wit
 | OpenCode | Yes | [Server plugin](#opencode) |
 | pi | Yes | [Extension](#pi) |
 | Codex | Yes | [CLI queue](#codex) |
-| Antigravity CLI | [Separate setup](#antigravity-cli) | [Streaming session](#antigravity-cli) |
-| Gemini CLI | Yes | [ACP](#gemini-cli-cursor-and-other-acp-agents) |
+| Antigravity CLI | [Separate setup](#antigravity-cli) | [Streaming session](#antigravity-cli) or [ACP](#acp) |
+| Gemini CLI | Yes | [ACP](#acp) |
 | Copilot CLI | Yes | [Extension (experimental)](#copilot-cli) |
-| Cursor | Yes | [ACP (experimental)](#gemini-cli-cursor-and-other-acp-agents) |
+| Cursor | Yes | [ACP (experimental)](#acp) |
 
 ## Install the skill
 
@@ -94,11 +94,17 @@ From the project you want reviewed, start a dedicated [streaming session](https:
 python3 /path/to/annox/harnesses/live/watch.py antigravity
 ```
 
-Wait for “session ready”, then comment `@antigravity Is this claim clear?` and save. The watcher sends one thread ID at a time to the same conversation. Headless mode cannot ask you to approve commands. If your settings block annox, use the interactive ACP option below. Press Ctrl+C to stop.
+Wait for “session ready”, then comment `@antigravity Is this claim clear?` and save. The watcher sends one thread ID at a time to the same conversation. Headless mode cannot ask you to approve commands. If your settings block annox, use [ACP](#acp) for interactive permission prompts. Press Ctrl+C to stop.
+
+## ACP
+
+You can connect any compatible agent to annox through the [Agent Client Protocol (ACP)](https://agentclientprotocol.com/) without writing an extension. The agent must accept ACP v1 text prompts over standard input and output and have its own shell tools to run `annox`.
+
+The [watcher](live/watch.py) starts a dedicated conversation in your current directory. When someone mentions the agent or replies to a thread it has joined, the watcher sends the thread ID. The agent reads the latest discussion and can reply or suggest an edit. It handles one thread at a time in the same conversation.
 
 ### Gemini CLI, Cursor and other ACP agents
 
-The watcher can start a dedicated [Agent Client Protocol](https://agentclientprotocol.com/) session in your current directory. Use Python 3.9 or later, sign in with your agent's CLI first and make sure it can run `annox`. Choose one command from an annox checkout, replacing the path with yours.
+Use Python 3.9 or later and sign in with your agent's CLI first. In a [trusted workspace](#live-replies), run one of these commands with the path to your annox checkout.
 
 ```sh
 # Gemini CLI (@gemini)
@@ -107,13 +113,25 @@ python3 /path/to/annox/harnesses/live/watch.py gemini
 # Cursor CLI (@cursor, experimental)
 python3 /path/to/annox/harnesses/live/watch.py cursor
 
-# Antigravity CLI (@antigravity) with interactive permission prompts
+# Antigravity CLI (@antigravity)
 python3 /path/to/annox/harnesses/live/watch.py antigravity --acp agy acp
 ```
 
-The presets run `gemini --acp` and `cursor-agent acp`. Cursor uses your existing `agent login` credentials. Wait for “session ready” before mentioning the agent in a comment. If the agent requests permission, review the tool call in the terminal and type `y` to allow it once. The watcher declines requests without a terminal or a one-time approval option. The agent's own settings still govern actions it can take without asking.
+The Gemini and Cursor presets run `gemini --acp` and `cursor-agent acp`. Cursor uses your existing `agent login` credentials. Wait for “session ready”, then select a passage in your editor, mention the agent in a comment and save. For example, try `@gemini Can you shorten this sentence?`
 
-To use another ACP v1 agent, pass its command after `--acp`. For example, `watch.py reviewer --mention @editor --acp my-agent serve` follows `@editor` as `urn:agent:reviewer`. The agent must support text prompts over stdio and provide its own shell tools.
+### Connect another ACP agent
+
+Put the command that starts your agent's ACP server after `--acp`. For example, if the command is `my-agent serve`, run this from your project.
+
+```sh
+python3 /path/to/annox/harnesses/live/watch.py reviewer --mention @editor --acp my-agent serve
+```
+
+The name `reviewer` gives the agent the identity `urn:agent:reviewer` and its own unread list. By default it watches for `@reviewer`. Here, `--mention @editor` changes the text it watches for. Put all watcher options before `--acp`.
+
+### Permissions and stopping
+
+When the agent requests permission, review the tool call in the terminal and type `y` to allow it once. The watcher declines requests without a terminal or a one-time approval option. The agent's settings still govern actions it can take without asking.
 
 Press Ctrl+C to end the session. Restarting creates a new conversation and picks up unread threads. Run only one watcher per agent identity in a project.
 
