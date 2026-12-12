@@ -89,6 +89,17 @@ h2 {
 .top nav a:hover {
   color: var(--ink);
 }
+/* Links that open in a new tab end in an arrow pointing out. */
+.top nav a[target="_blank"]::after {
+  content: "";
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  margin-left: 0.25em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.75' stroke-linecap='round' stroke-linejoin='round'><path d='M7 17 17 7M8 7h9v9'/></svg>")
+    center / contain no-repeat;
+}
 
 .hero {
   padding: 4.5rem 0 2.5rem;
@@ -606,40 +617,41 @@ annox-demo {
 .doc pre code {
   font: inherit;
 }
-/* Syntax highlighting: the classes are Pygments' (assets/docs/build.py). */
-.doc pre {
+/* Syntax highlighting: the classes are Pygments', from assets/docs/build.py on the docs
+   pages and site/highlight.js on the others. */
+pre {
   --code-key: #2650c9;
   --code-string: #0b7656;
   --code-number: #b45309;
   --code-function: #a21caf;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .doc pre {
+  :root:not([data-theme="light"]) pre {
     --code-key: #93b4ff;
     --code-string: #6fd3a8;
     --code-number: #f2b45a;
     --code-function: #e59cf0;
   }
 }
-.doc pre :is(.nt, .na, .nv) {
+pre :is(.nt, .na, .nv) {
   color: var(--code-key);
 }
-.doc pre :is(.s, .s1, .s2, .sb, .sd, .sh) {
+pre :is(.s, .s1, .s2, .sb, .sd, .sh) {
   color: var(--code-string);
 }
-.doc pre :is(.m, .mi, .mf, .mh, .kc, .se) {
+pre :is(.m, .mi, .mf, .mh, .kc, .se) {
   color: var(--code-number);
 }
-.doc pre :is(.k, .kd, .kn, .kr) {
+pre :is(.k, .kd, .kn, .kr) {
   color: var(--accent);
 }
-.doc pre :is(.nf, .nb, .fm) {
+pre :is(.nf, .nb, .fm) {
   color: var(--code-function);
 }
-.doc pre :is(.p, .o, .ow) {
+pre :is(.p, .o, .ow) {
   color: var(--muted);
 }
-.doc pre :is(.c, .c1, .cm, .ch, .cs) {
+pre :is(.c, .c1, .cm, .ch, .cs) {
   color: var(--muted);
   font-style: italic;
 }

@@ -28,6 +28,8 @@ from mdit_py_plugins.anchors import anchors_plugin
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexers import get_lexer_by_name
+from pygments.lexers.shell import BashLexer
+from pygments.token import Name
 from pygments.util import ClassNotFound
 
 REPO = "https://github.com/gaardhus/annox"
@@ -73,6 +75,16 @@ def slug(text):
     return "".join(kept).replace(" ", "-")
 
 
+class ShellLexer(BashLexer):
+    """Bash, with options such as --quote marked too, as site/highlight.js marks them on
+    the site's hand-written pages: in CLI examples they carry most of the meaning."""
+
+    tokens = {
+        **BashLexer.tokens,
+        "basic": [(r"(?<![\w-])--?[A-Za-z][\w-]*", Name.Attribute), *BashLexer.tokens["basic"]],
+    }
+
+
 def highlight_code(code, lang, _attrs):
     """Code blocks with a language, as Pygments' spans; style.css colors them."""
     if not lang or lang == "text":
@@ -81,6 +93,8 @@ def highlight_code(code, lang, _attrs):
         lexer = get_lexer_by_name(lang)
     except ClassNotFound:
         return ""
+    if isinstance(lexer, BashLexer):
+        lexer = ShellLexer()
     return highlight(code, lexer, HtmlFormatter(nowrap=True))
 
 
@@ -254,6 +268,8 @@ def nav(page, root):
         if not href.startswith("https:"):
             href = root + href
         current = ' aria-current="page"' if key == page.nav else ""
+        if href.startswith("https:"):
+            current = f' target="_blank" rel="noopener" aria-label="{label} (opens in a new tab)"'
         lines.append(f'        <a href="{href}"{current}>{label}</a>')
     return "\n".join(lines)
 

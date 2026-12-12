@@ -59,7 +59,8 @@
         <a href="spec/">Spec</a>
         <a href="neovim.html">Neovim</a>
         <a href="vscode.html">VS Code</a>
-        <a href="https://github.com/gaardhus/annox">GitHub</a>
+        <a href="https://github.com/gaardhus/annox" target="_blank" rel="noopener"
+          aria-label="GitHub (opens in a new tab)">GitHub</a>
       </nav>
     </header>
 
@@ -151,7 +152,7 @@
           it never answers itself. Any other agent can follow along with
           <code>annox watch --json</code>, which prints each thread as one JSON line.
         </p>
-        <pre><code><span class="comment"># Register the server, then load it as a channel</span>
+        <pre><code class="shell"><span class="comment"># Register the server, then load it as a channel</span>
 claude mcp add annox -- annox mcp --author urn:agent:claude \
   --name Claude --channel --mention @claude
 claude --dangerously-load-development-channels server:annox</code></pre>
@@ -171,6 +172,7 @@ claude --dangerously-load-development-channels server:annox</code></pre>
       </p>
     </footer>
 
+    <script type="module" src="highlight.js"></script>
     <script type="module">
       const figure = document.getElementById("workflow");
 

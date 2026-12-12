@@ -60,7 +60,8 @@
         <a href="spec/">Spec</a>
         <a href="neovim.html">Neovim</a>
         <a href="vscode.html">VS Code</a>
-        <a href="https://github.com/gaardhus/annox">GitHub</a>
+        <a href="https://github.com/gaardhus/annox" target="_blank" rel="noopener"
+          aria-label="GitHub (opens in a new tab)">GitHub</a>
       </nav>
     </header>
 
@@ -149,7 +150,7 @@
             </div>
           </div>
           <div class="copyable">
-            <pre><span class="prompt" id="install-prompt" aria-hidden="true">$ </span><code id="install-cmd">curl -fsSL https://gaardhus.github.io/annox/install.sh | sh</code></pre>
+            <pre><span class="prompt" id="install-prompt" aria-hidden="true">$ </span><code id="install-cmd" class="shell">curl -fsSL https://gaardhus.github.io/annox/install.sh | sh</code></pre>
             <button
               class="copy"
               data-copy="install-cmd"
@@ -184,7 +185,7 @@
             The CLI targets text by quoting it, so an agent can review a file
             without counting characters.
           </p>
-          <pre><code><span class="comment"># Comment on a passage, found by quoting it</span>
+          <pre><code class="shell"><span class="comment"># Comment on a passage, found by quoting it</span>
 annox comment paper.md \
   --quote "the bound is tight" --body "Cite Lemma 4?"
 
@@ -211,6 +212,8 @@ annox accept "$id"</code></pre>
     </footer>
 
     <script type="module">
+      import { highlightShell } from "./highlight.js";
+
       const demo = document.getElementById("demo");
       const text = `# On marginalia
 
@@ -299,7 +302,7 @@ A good annotation should behave like a pencil mark: it belongs to the document, 
         }
         const os = install[choice.os];
         document.getElementById("install-prompt").textContent = os.prompt;
-        document.getElementById("install-cmd").textContent = os[choice.skill];
+        document.getElementById("install-cmd").innerHTML = highlightShell(os[choice.skill]);
       }
       for (const group of groups) {
         for (const tab of group.querySelectorAll("button")) {
