@@ -60,6 +60,7 @@
         <a href="spec/">Spec</a>
         <a href="neovim.html">Neovim</a>
         <a href="vscode.html">VS Code</a>
+        <a href="agents.html">Agents</a>
         <a href="https://github.com/gaardhus/annox" target="_blank" rel="noopener"
           aria-label="GitHub (opens in a new tab)">GitHub</a>
       </nav>
@@ -128,6 +129,28 @@
         </div>
       </section>
 
+      <section class="agents wrap">
+        <h2>Works with your agent</h2>
+        <p>
+          Ask your agent to review a draft. It can comment on a passage or
+          suggest an edit for you to accept in your editor.
+        </p>
+        <ul>
+          <li><img src="agent-icons/claude-acp.svg" alt="" width="24" height="24" />Claude Code</li>
+          <li><img src="agent-icons/opencode-v2.svg" alt="" width="24" height="24" />OpenCode</li>
+          <li><img src="agent-icons/pi-acp.svg" alt="" width="24" height="24" />pi</li>
+          <li><img src="agent-icons/codex-acp.svg" alt="" width="24" height="24" />Codex</li>
+          <li><img src="agent-icons/gemini.svg" alt="" width="24" height="24" />Gemini CLI</li>
+          <li><img src="agent-icons/github-copilot-cli.svg" alt="" width="24" height="24" />Copilot CLI</li>
+          <li><img src="agent-icons/cursor.svg" alt="" width="24" height="24" />Cursor</li>
+        </ul>
+        <p>
+          With live replies, mention <code>@claude</code>, <code>@opencode</code>,
+          or <code>@pi</code> in a comment and save. Your agent answers in the same thread.
+          <a href="agents.html">Set up your agent</a>
+        </p>
+      </section>
+
       <section class="use wrap">
         <div>
           <h2 id="install">Install</h2>
@@ -193,11 +216,6 @@ id=$(annox suggest paper.md --json \
 
 <span class="comment"># Apply the suggestion to the file</span>
 annox accept "$id"</code></pre>
-          <p>
-            Or write <code>@claude</code> in a comment, and Claude Code answers
-            it while you work, with a reply or a suggested edit.
-            <a href="how-it-works.html#agents">Set it up</a>
-          </p>
         </div>
       </section>
     </main>

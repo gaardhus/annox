@@ -59,6 +59,7 @@
         <a href="spec/">Spec</a>
         <a href="neovim.html">Neovim</a>
         <a href="vscode.html">VS Code</a>
+        <a href="agents.html">Agents</a>
         <a href="https://github.com/gaardhus/annox" target="_blank" rel="noopener"
           aria-label="GitHub (opens in a new tab)">GitHub</a>
       </nav>
@@ -145,22 +146,14 @@
       <section class="editor wrap">
         <h2 id="agents">With an agent</h2>
         <p>
-          Write <code>@claude</code> in a comment and save. With
-          <code>annox mcp --channel</code>, the thread is pushed into a running
-          Claude Code session, which answers with a reply or a suggested edit
-          that appears in your editor. The agent has its own unread list, so
-          it never answers itself. Any other agent can follow along with
-          <code>annox watch --json</code>, which prints each thread as one JSON line.
+          Select a sentence, write <code>@claude Can you make this clearer?</code>
+          in a comment, and save. With live replies enabled, Claude Code can
+          suggest a replacement right there. Accept it, reject it, or reply
+          in the thread to ask for another version.
         </p>
-        <pre><code class="shell"><span class="comment"># Register the server, then load it as a channel</span>
-claude mcp add annox -- annox mcp --author urn:agent:claude \
-  --name Claude --channel --mention @claude
-claude --dangerously-load-development-channels server:annox</code></pre>
         <p>
-          Anyone who can add annotations to the workspace can address the
-          agent, collaborators included, so only use it with people you trust
-          with your session.
-          <a href="https://github.com/gaardhus/annox#live-let-the-agent-pick-up-threads-as-you-write-them">More in the README</a>
+          OpenCode and pi can also follow threads as you write.
+          <a href="agents.html">Set up your agent</a>
         </p>
       </section>
     </main>

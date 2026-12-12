@@ -102,7 +102,7 @@ vscode: vsix code-install
 
 # Build the website in site/: annox-core as WebAssembly, the logos, the install scripts,
 # the animated intro, with its font path pointed at site/fonts, the release notes page
-# from CHANGELOG.md, and pages for the spec and the editor READMEs. Needs uv.
+# from CHANGELOG.md, and pages for the spec, editors and agents. Needs uv.
 site:
     wasm-pack build crates/annox-wasm --target web --no-typescript --no-pack --out-dir ../../site/annox-demo/pkg
     mkdir -p site/assets && cp assets/*.svg assets/*.gif assets/*.png site/assets/

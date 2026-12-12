@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0", "pygments==2.19.2"]
 # ///
-"""Render the spec and the editor READMEs as pages of the website.
+"""Render the spec and the editor and agent READMEs as pages of the website.
 
 Usage: uv run assets/docs/build.py SITE_DIR
 
@@ -49,6 +49,7 @@ PAGES = {
     "spec/CHANGELOG.md": ("spec/changelog.html", "spec", "Changelog"),
     "editors/nvim/README.md": ("neovim.html", "neovim", None),
     "editors/vscode/README.md": ("vscode.html", "vscode", None),
+    "harnesses/README.md": ("agents.html", "agents", None),
 }
 
 # The site's navigation, as on its hand-written pages: (key, label, path or URL).
@@ -58,6 +59,7 @@ NAV = [
     ("spec", "Spec", "spec/"),
     ("neovim", "Neovim", "neovim.html"),
     ("vscode", "VS Code", "vscode.html"),
+    ("agents", "Agents", "agents.html"),
     ("github", "GitHub", REPO),
 ]
 
