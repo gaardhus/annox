@@ -231,6 +231,8 @@ Then comment `@claude …` in your editor and save. The agent reads files on dis
 
 In [pi](https://pi.dev), the [annox extension](harnesses/pi/README.md) does the same: start pi with `--annox-watch=@pi`, or run `/annox-watch` in a session.
 
+In [OpenCode 2](https://opencode.ai), install the [annox server plugin](harnesses/opencode/README.md) and run `/annox-watch` to answer threads mentioning `@opencode`. Run `/annox-watch off` before leaving because the server can keep watching after you close the terminal.
+
 ## Live sync
 
 To share annotations live instead of only through git, run a hub and point the workspace at it:

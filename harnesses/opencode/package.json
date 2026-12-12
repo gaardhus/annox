@@ -1,0 +1,12 @@
+{
+  "name": "annox-opencode",
+  "version": "0.1.0",
+  "description": "Let OpenCode answer annox threads addressed to it as you write them",
+  "license": "MIT",
+  "type": "module",
+  "exports": { ".": "./index.ts" },
+  "devDependencies": {
+    "@opencode/plugin": "^2.5.1",
+    "@types/node": "^24"
+  }
+}
