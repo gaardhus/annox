@@ -23,16 +23,22 @@ local M = {}
 
 local word_ns = vim.api.nvim_create_namespace("annox_words")
 
---- Opens `edit_buf` in a float by the cursor (or under window `below`), as
---- tall as its wrapped text, with `old` (if any) shown read-only in red in a
---- float stacked above it, the changed words marked in both. Closing the edit window closes both. Returns
---- a function that re-sizes and re-marks them.
+--- Opens `edit_buf` in a float by the cursor (or under window `below`, or
+--- above it when there's no room under it), as tall as its wrapped text,
+--- with `old` (if any) shown read-only in red in a float stacked above it,
+--- the changed words marked in both. Closing the edit window closes both.
+--- Returns a function that re-sizes and re-marks them.
 local function open_edit_windows(edit_buf, title, old, below)
   local anchor = vim.fn.screenpos(0, vim.fn.line("."), vim.fn.col("."))
+  -- The screen row (in screenpos()'s terms) to open above when there's no
+  -- room below `anchor`: the cursor line, or the top border of `below`, so
+  -- the float doesn't cover the window it was opened for.
+  local top = anchor.row
   if below and vim.api.nvim_win_is_valid(below) then
     -- Just under window `below` and its border, in screenpos()'s terms.
     local pos = vim.api.nvim_win_get_position(below)
     anchor = { row = pos[1] + vim.api.nvim_win_get_height(below) + 2, col = pos[2] + 1 }
+    top = pos[1] + 1
   end
   local old_buf
   if old ~= "" then
@@ -91,10 +97,10 @@ local function open_edit_windows(edit_buf, title, old, below)
     local edit_h = fit(edit_win, 1, math.max(3, math.floor(avail * 0.4)))
     local old_h = old_win and fit(old_win, 0, math.max(3, math.floor(avail * 0.25))) or 0
     local total = edit_h + 2 + (old_win and old_h + 2 or 0)
-    -- Below the cursor line if it fits, else above it, else as low as fits.
+    -- Below the anchor if it fits, else above it, else as low as fits.
     local row = anchor.row
     if row + total > avail then
-      row = anchor.row - 1 - total >= 0 and anchor.row - 1 - total or math.max(0, avail - total)
+      row = top - 1 - total >= 0 and top - 1 - total or math.max(0, avail - total)
     end
     local col = math.max(0, math.min(anchor.col - 1, vim.o.columns - w - 2))
     if old_win then

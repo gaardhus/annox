@@ -31,12 +31,13 @@ local steps = {
   { type = ":Annox thread<CR>", wait = 2600 },
   { type = "l", wait = 300 },
   { type = ":Annox reply<CR>", wait = 500 },
-  { type = "The feed. I'll make that explicit.<CR>", wait = 1600 },
+  -- Esc leaves insert mode, and Esc again sends.
+  { type = "The feed. I'll make that explicit.<Esc><Esc>", wait = 1600 },
   -- Comment on a selection.
   { type = "/second pass<CR>", wait = 500 },
   { raw = "vt.", wait = 500 },
   { type = ":Annox comment<CR>", wait = 400 },
-  { type = "Nice echo of the title.<CR>", wait = 1800 },
+  { type = "Nice echo of the title.<Esc><Esc>", wait = 1800 },
   -- Review and accept Ada's suggestion.
   { type = "/never<CR>", wait = 500 },
   { type = ":Annox thread<CR>", wait = 2600 },
