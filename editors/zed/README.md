@@ -12,7 +12,7 @@ The recipe builds the extension and links this checkout into [Zed’s extensions
 
 To try server changes from this checkout, run `just build` and `just link` from the repository root, then restart the language server in Zed. The extension and language server build separately.
 
-The extension looks for `annox` on your project’s PATH. If missing, it requests the latest stable GitHub release and downloads the server into Zed’s extension directory on Linux (x86-64 or ARM64), Apple silicon and Windows x86-64. For offline use and MCP, install the CLI on PATH. You can also set an explicit server path in Zed’s `settings.json`:
+The extension looks for `annox` on your project’s PATH. If missing, it requests the latest stable GitHub release and downloads the server into Zed’s extension directory on Linux (x86-64 or ARM64), Apple silicon and Windows x86-64. For offline use, tasks and MCP, install the CLI on PATH. You can also set an explicit server path in Zed’s `settings.json`:
 
 ```json
 {
@@ -41,6 +41,31 @@ Open a copy of the [examples directory](../../examples/) in Zed. The copy keeps 
 - Put the cursor on “Keeping documentation next to the code” and open code actions. Try **Approve suggestion** and **Remove my approval** to change your vote. Choose **Accept suggestion** and save. “Solves” changes to “addresses” and annox records the decision in `.annox/`.
 - Use the same menu to reject suggestions, resolve or reopen threads, or reattach an annotation when annox finds a likely match.
 
+## Write annotations
+
+Merge the entries from [tasks.json](tasks.json) into your project’s `.zed/tasks.json` or your global Zed tasks file. The tasks use `sh` and the CLI on PATH. They save the active document before reading it.
+
+Select a unique passage, run `task: spawn`, and search for `annox`. Choose **comment on selection**, **highlight selection** or **suggest replacement**. Type the comment or replacement in the terminal. An empty replacement proposes a deletion. If the selection occurs more than once, expand it or use the CLI with `--occurrence N`.
+
+**List annotations** shows the file’s open threads. **Reply** lists them and prompts for an ID and a message. **Commit annotations** previews the workspace’s pending annotation events and asks for confirmation.
+
+For shortcuts, add an entry like this to [keymap.json](https://zed.dev/docs/tasks#custom-keybindings):
+
+```json
+[
+  {
+    "context": "Editor",
+    "bindings": {
+      "alt-a c": ["task::Spawn", { "task_name": "annox: comment on selection" }],
+      "alt-a s": ["task::Spawn", { "task_name": "annox: suggest replacement" }],
+      "alt-a h": ["task::Spawn", { "task_name": "annox: highlight selection" }]
+    }
+  }
+]
+```
+
+Use `task: spawn` for a new selection. Zed’s `task: rerun` can reuse the previous selection.
+
 ## Zed Agent
 
 To let the agent review documents, add a [local MCP server](https://zed.dev/docs/ai/mcp) in the project’s `.zed/settings.json`. Replace the root with the absolute path to the review workspace. The agent gets its own author ID.
@@ -58,8 +83,10 @@ To let the agent review documents, add a [local MCP server](https://zed.dev/docs
 
 ## Development
 
-From this directory, build the extension:
+From this directory, build the extension and run the task tests with a local CLI:
 
 ```sh
 cargo build --locked --release --target wasm32-wasip2
+cargo build --locked --manifest-path ../../Cargo.toml -p annox-lsp
+PATH="$PWD/../../target/debug:$PATH" python3 test_tasks.py
 ```

@@ -1,0 +1,50 @@
+[
+  {
+    "label": "annox: comment on selection",
+    "shell": { "program": "sh" },
+    "show_command": false,
+    "save": "current",
+    "env": { "document": "$ZED_FILE", "quote": "$ZED_SELECTED_TEXT" },
+    "command": "printf 'Comment> ' && IFS= read -r body && test -n \"$body\" && annox comment \"$document\" --quote=\"$quote\" --body=\"$body\""
+  },
+  {
+    "label": "annox: suggest replacement",
+    "shell": { "program": "sh" },
+    "show_command": false,
+    "save": "current",
+    "env": { "document": "$ZED_FILE", "quote": "$ZED_SELECTED_TEXT" },
+    "command": "printf 'Replacement (empty deletes)> ' && IFS= read -r replacement && annox suggest \"$document\" --quote=\"$quote\" --replace=\"$replacement\""
+  },
+  {
+    "label": "annox: highlight selection",
+    "shell": { "program": "sh" },
+    "show_command": false,
+    "save": "current",
+    "env": { "document": "$ZED_FILE", "quote": "$ZED_SELECTED_TEXT" },
+    "command": "annox highlight \"$document\" --quote=\"$quote\""
+  },
+  {
+    "label": "annox: list annotations",
+    "shell": { "program": "sh" },
+    "show_command": false,
+    "save": "current",
+    "env": { "document": "$ZED_FILE" },
+    "command": "annox list \"$document\""
+  },
+  {
+    "label": "annox: reply",
+    "shell": { "program": "sh" },
+    "show_command": false,
+    "cwd": "$ZED_DIRNAME",
+    "save": "current",
+    "env": { "document": "$ZED_FILE" },
+    "command": "annox list \"$document\" && printf 'Annotation ID> ' && IFS= read -r id && test -n \"$id\" && printf 'Reply> ' && IFS= read -r body && test -n \"$body\" && annox reply \"$id\" --body=\"$body\""
+  },
+  {
+    "label": "annox: commit annotations",
+    "shell": { "program": "sh" },
+    "show_command": false,
+    "cwd": "$ZED_DIRNAME",
+    "command": "annox commit --dry-run && printf 'Commit these events? [y/N] ' && IFS= read -r answer && test \"$answer\" = y && annox commit"
+  }
+]
