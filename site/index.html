@@ -17,7 +17,10 @@
       content="An open standard for highlights, comments, and suggestions that live next to your documents and survive edits."
     />
     <meta property="og:url" content="https://gaardhus.github.io/annox/" />
-    <meta property="og:image" content="https://gaardhus.github.io/annox/assets/og-card.png" />
+    <meta
+      property="og:image"
+      content="https://gaardhus.github.io/annox/assets/og-card.png"
+    />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
@@ -61,8 +64,13 @@
         <a href="neovim.html">Neovim</a>
         <a href="vscode.html">VS Code</a>
         <a href="agents.html">Agents</a>
-        <a href="https://github.com/gaardhus/annox" target="_blank" rel="noopener"
-          aria-label="GitHub (opens in a new tab)">GitHub</a>
+        <a
+          href="https://github.com/gaardhus/annox"
+          target="_blank"
+          rel="noopener"
+          aria-label="GitHub (opens in a new tab)"
+          >GitHub</a
+        >
       </nav>
     </header>
 
@@ -123,8 +131,7 @@
             Like LSP, <code>annox lsp</code> does the work once. Plain LSP
             editors get diagnostics and code actions. The
             <a href="neovim.html">Neovim plugin</a> and the
-            <a href="vscode.html">VS Code extension</a> cover the full
-            workflow.
+            <a href="vscode.html">VS Code extension</a> cover the full workflow.
           </p>
         </div>
       </section>
@@ -136,18 +143,69 @@
           suggest an edit for you to accept in your editor.
         </p>
         <ul>
-          <li><img src="agent-icons/claude-acp.svg" alt="" width="24" height="24" />Claude Code</li>
-          <li><img src="agent-icons/opencode-v2.svg" alt="" width="24" height="24" />OpenCode</li>
-          <li><img src="agent-icons/pi-acp.svg" alt="" width="24" height="24" />pi</li>
-          <li><img src="agent-icons/codex-acp.svg" alt="" width="24" height="24" />Codex</li>
-          <li><img src="agent-icons/antigravity-acp.svg" alt="" width="24" height="24" />Antigravity CLI</li>
-          <li><img src="agent-icons/gemini.svg" alt="" width="24" height="24" />Gemini CLI</li>
-          <li><img src="agent-icons/github-copilot-cli.svg" alt="" width="24" height="24" />Copilot CLI</li>
-          <li><img src="agent-icons/cursor.svg" alt="" width="24" height="24" />Cursor</li>
+          <li>
+            <img
+              src="agent-icons/claude-acp.svg"
+              alt=""
+              width="24"
+              height="24"
+            />Claude Code
+          </li>
+          <li>
+            <img
+              src="agent-icons/opencode-v2.svg"
+              alt=""
+              width="24"
+              height="24"
+            />OpenCode
+          </li>
+          <li>
+            <img src="agent-icons/pi-acp.svg" alt="" width="24" height="24" />pi
+          </li>
+          <li>
+            <img
+              src="agent-icons/codex-acp.svg"
+              alt=""
+              width="24"
+              height="24"
+            />Codex
+          </li>
+          <li>
+            <img
+              src="agent-icons/antigravity-acp.svg"
+              alt=""
+              width="24"
+              height="24"
+            />Antigravity CLI
+          </li>
+          <li>
+            <img
+              src="agent-icons/gemini.svg"
+              alt=""
+              width="24"
+              height="24"
+            />Gemini CLI
+          </li>
+          <li>
+            <img
+              src="agent-icons/github-copilot-cli.svg"
+              alt=""
+              width="24"
+              height="24"
+            />Copilot CLI
+          </li>
+          <li>
+            <img
+              src="agent-icons/cursor.svg"
+              alt=""
+              width="24"
+              height="24"
+            />Cursor
+          </li>
         </ul>
         <p>
-          For live replies, mention your agent in a comment and save.
-          Try <code>@gemini Can you shorten this?</code> on a long sentence.
+          For live replies, mention your agent in a comment and save. Try
+          <code>@claude Can you shorten this?</code> on a long sentence.
           <a href="agents.html">Set up your agent</a> or
           <a href="agents.html#acp">connect another agent through ACP</a>.
         </p>
@@ -320,7 +378,9 @@ A good annotation should behave like a pencil mark: it belongs to the document, 
         }
         const os = install[choice.os];
         document.getElementById("install-prompt").textContent = os.prompt;
-        document.getElementById("install-cmd").innerHTML = highlightShell(os[choice.skill]);
+        document.getElementById("install-cmd").innerHTML = highlightShell(
+          os[choice.skill],
+        );
       }
       for (const group of groups) {
         for (const tab of group.querySelectorAll("button")) {
