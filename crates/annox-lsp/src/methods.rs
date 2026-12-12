@@ -303,7 +303,7 @@ impl Server<'_> {
         self.write_and_view(&uri, &a, id, kind, Map::new())
     }
 
-    fn m_react(&self, params: &Value) -> Result<Value, Failure> {
+    pub(crate) fn m_react(&self, params: &Value) -> Result<Value, Failure> {
         let id = str_param(params, "annotation")?;
         let reaction = str_param(params, "reaction")?;
         if reaction.is_empty() {

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Protocol (§6.5).** Hover includes labels, reply counts and the current text of stale suggestions.
+- **Protocol (§6.5).** Hover includes labels, reply counts and the current text of stale suggestions. Code actions add or remove suggestion approvals.
 - **Storage (§5.13).** Read state that is damaged keeps its readable entries and is copied aside before it's replaced, instead of counting as empty. An incompatible change to the file gets a new name rather than a new `version`, so any other `version` is damage (D53).
 - **Storage (§5.13).** Writers of read state should hold a lock while they re-read, merge and replace the file, since merging alone doesn't stop two writers from losing each other's marks.
 - **Data model (§2.4, §2.5.7), suggestions (§4.4.2), protocol (§6.6).** A new `react` event adds or removes an author's emoji reaction on any annotation, and the derived state gains `reactions`. A `👍` on a suggestion is an approval: suggestions gain `approvals`, each marked `stale` if the suggestion was re-targeted since. Reactions never conflict, don't cause delete conflicts, and don't make threads unread. `annox/react` writes them, AnnotationViews list the session author's `ownReactions`, and hover shows reactions and approvals (D51).

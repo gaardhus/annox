@@ -33,10 +33,24 @@ fn setup() -> (tempfile::TempDir, Client, Value) {
     (dir, client, doc)
 }
 
+fn actions(c: &mut Client, doc: &Value, selection: Value) -> Value {
+    c.call("textDocument/codeAction", json!({"textDocument":doc,"range":selection,"context":{"diagnostics":[]}}))
+}
+
 #[test]
-fn hover_shows_current_text_for_stale_suggestions() {
+fn approve_and_remove_without_accepting() {
     let (_dir, mut c, doc) = setup();
     c.call("annox/create", json!({"textDocument":doc,"range":range(7,11),"kind":"suggestion","replacement":"guide"}));
+    for command in ["annox.approve", "annox.removeApproval"] {
+        let options = actions(&mut c, &doc, range(8, 8));
+        let action = options.as_array().unwrap().iter().find(|a| a["command"]["command"] == command).unwrap();
+        c.call("workspace/executeCommand", action["command"].clone());
+        let hover = c.call("textDocument/hover", json!({"textDocument":doc,"position":range(8,8)["start"]}));
+        assert_eq!(
+            hover["contents"]["value"].as_str().unwrap().contains("approved by Ada"),
+            command == "annox.approve"
+        );
+    }
     c.notify(
         "textDocument/didChange",
         json!({"textDocument":{"uri":doc["uri"],"version":2},
@@ -45,5 +59,6 @@ fn hover_shows_current_text_for_stale_suggestions() {
     let hover = c.call("textDocument/hover", json!({"textDocument":doc,"position":range(8,8)["start"]}));
     let md = hover["contents"]["value"].as_str().unwrap();
     assert!(md.contains("stale") && md.contains("> site") && md.contains("- wiki\n+ guide"), "{md}");
+    assert!(!actions(&mut c, &doc, range(8, 8)).to_string().contains("annox.approve"));
     c.shutdown();
 }

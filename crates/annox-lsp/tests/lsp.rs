@@ -130,7 +130,7 @@ fn diagnostics_hover_and_accept() {
     );
     let actions = client.response(&actions).unwrap();
     let titles: Vec<&str> = actions.as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap()).collect();
-    assert_eq!(titles, ["Accept suggestion", "Reject suggestion"]);
+    assert_eq!(titles, ["Accept suggestion", "Reject suggestion", "Approve suggestion"]);
 
     // Accept: the server asks the client to apply the edit first (§6.6.2).
     let accept = client.request(

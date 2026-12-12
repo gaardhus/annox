@@ -48,8 +48,15 @@ use crate::position::{Encoding, LineIndex};
 /// Spec version implemented (§6.2).
 pub const SPEC_VERSION: &str = "0.1";
 
-const COMMANDS: [&str; 5] =
-    ["annox.accept", "annox.reject", "annox.resolve", "annox.reopen", "annox.reattachSuggested"];
+const COMMANDS: [&str; 7] = [
+    "annox.accept",
+    "annox.reject",
+    "annox.resolve",
+    "annox.reopen",
+    "annox.reattachSuggested",
+    "annox.approve",
+    "annox.removeApproval",
+];
 
 // Error codes (§6.6.4).
 const UNKNOWN_ANNOTATION: i32 = 1001;

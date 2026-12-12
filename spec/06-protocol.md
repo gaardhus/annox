@@ -83,6 +83,8 @@ For a range that intersects annotations, `textDocument/codeAction` offers the ap
 
 | Command | Arguments | Offered when |
 |---|---|---|
+| `annox.approve` | `{ annotation }` | open, applicable suggestion without the session author's approval |
+| `annox.removeApproval` | `{ annotation }` | open suggestion with the session author's approval, including an earlier version |
 | `annox.accept` | `{ annotation }` | open, applicable suggestion |
 | `annox.reject` | `{ annotation }` | open suggestion |
 | `annox.resolve` | `{ annotation }` | open comment thread |
@@ -90,6 +92,8 @@ For a range that intersects annotations, `textDocument/codeAction` offers the ap
 | `annox.reattachSuggested` | `{ annotation }` | open orphaned comment, at its suggested location: re-attaches it there (§3.8) |
 
 The server lists these commands in `executeCommandProvider`. `annox.accept` follows §6.6.2.
+
+The approval commands add or remove the session author's 👍 (§4.4.2) without applying the edit or changing the suggestion's status.
 
 LSP has no standard way to ask the user for free text, so writing comments, replies, suggestions, and conflict resolutions requires an annox-aware client.
 

@@ -2,6 +2,7 @@
 //! and code actions and commands.
 
 use annox_core::anchor;
+use annox_core::replay::APPROVAL;
 use annox_core::suggestion;
 use lsp_server::{Notification, RequestId};
 use lsp_types::notification::{Notification as _, PublishDiagnostics};
@@ -116,7 +117,7 @@ impl Server<'_> {
             if s > to || e < from || item.deleted() {
                 continue;
             }
-            for (command, title) in offered_commands(item) {
+            for (command, title) in offered_commands(item, &a.reader) {
                 actions.push(CodeActionOrCommand::CodeAction(CodeAction {
                     title: title.into(),
                     command: Some(Command {
@@ -142,11 +143,18 @@ impl Server<'_> {
         let Some(item) = a.item(&annotation) else {
             return self.reply(id, fail(INVALID_OPERATION, "commands apply to comments and suggestions"));
         };
-        if !offered_commands(item).iter().any(|(c, _)| *c == p.command) {
+        if item.deleted() || !offered_commands(item, &a.reader).iter().any(|(c, _)| *c == p.command) {
             return self.reply(id, fail(INVALID_OPERATION, format!("{} does not apply to this annotation", p.command)));
         }
         let status = match p.command.as_str() {
             "annox.accept" => return self.accept(id, uri, &a, &annotation, false),
+            "annox.approve" | "annox.removeApproval" => {
+                let result = self.m_react(&json!({
+                    "annotation": annotation, "reaction": APPROVAL, "removed": p.command == "annox.removeApproval"
+                }));
+                self.reply(id, result.map(|_| Value::Null));
+                return self.refresh_all();
+            }
             "annox.reattachSuggested" => {
                 let (start, end) = item.suggested.map(|s| s.range).unwrap_or_default();
                 let target = anchor::create(&a.text, start, end, &a.rel);
@@ -157,7 +165,8 @@ impl Server<'_> {
             }
             "annox.reject" => "rejected",
             "annox.resolve" => "resolved",
-            _ => "open",
+            "annox.reopen" => "open",
+            _ => return self.reply(id, fail(INVALID_OPERATION, "unknown command")),
         };
         let result = self.write_event(&a, &annotation, "status", Map::from_iter([("status".into(), json!(status))]));
         self.reply(id, result.map(|_| Value::Null));
@@ -184,8 +193,8 @@ impl Server<'_> {
 }
 
 /// The commands offered for an annotation (§6.5.3).
-fn offered_commands(item: &Item) -> Vec<(&'static str, &'static str)> {
-    match (item.kind(), item.status()) {
+fn offered_commands(item: &Item, reader: &str) -> Vec<(&'static str, &'static str)> {
+    let mut commands = match (item.kind(), item.status()) {
         ("suggestion", "open") if item.applicable() => {
             vec![("annox.accept", "Accept suggestion"), ("annox.reject", "Reject suggestion")]
         }
@@ -197,7 +206,18 @@ fn offered_commands(item: &Item) -> Vec<(&'static str, &'static str)> {
         ("comment", "open") => vec![("annox.resolve", "Resolve thread")],
         ("comment", "resolved") => vec![("annox.reopen", "Reopen thread")],
         _ => vec![],
+    };
+    if item.kind() == "suggestion" && item.is_open() {
+        let approved = item.state["reactions"][APPROVAL]
+            .as_array()
+            .is_some_and(|by| by.iter().any(|entry| entry["author"]["id"] == reader));
+        if approved {
+            commands.push(("annox.removeApproval", "Remove my approval"));
+        } else if item.applicable() {
+            commands.push(("annox.approve", "Approve suggestion"));
+        }
     }
+    commands
 }
 
 /// A comment's first line of body, or its label, for diagnostics.
