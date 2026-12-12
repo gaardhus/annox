@@ -606,6 +606,43 @@ annox-demo {
 .doc pre code {
   font: inherit;
 }
+/* Syntax highlighting: the classes are Pygments' (assets/docs/build.py). */
+.doc pre {
+  --code-key: #2650c9;
+  --code-string: #0b7656;
+  --code-number: #b45309;
+  --code-function: #a21caf;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .doc pre {
+    --code-key: #93b4ff;
+    --code-string: #6fd3a8;
+    --code-number: #f2b45a;
+    --code-function: #e59cf0;
+  }
+}
+.doc pre :is(.nt, .na, .nv) {
+  color: var(--code-key);
+}
+.doc pre :is(.s, .s1, .s2, .sb, .sd, .sh) {
+  color: var(--code-string);
+}
+.doc pre :is(.m, .mi, .mf, .mh, .kc, .se) {
+  color: var(--code-number);
+}
+.doc pre :is(.k, .kd, .kn, .kr) {
+  color: var(--accent);
+}
+.doc pre :is(.nf, .nb, .fm) {
+  color: var(--code-function);
+}
+.doc pre :is(.p, .o, .ow) {
+  color: var(--muted);
+}
+.doc pre :is(.c, .c1, .cm, .ch, .cs) {
+  color: var(--muted);
+  font-style: italic;
+}
 /* The spec's rationale notes. */
 .doc blockquote {
   margin: 0 0 1.25rem;
@@ -616,9 +653,15 @@ annox-demo {
 .doc blockquote p:last-child {
   margin-bottom: 0;
 }
+/* A table is a card as wide as its content, and scrolls if that's wider than the text. */
 .doc .table {
+  width: fit-content;
+  max-width: 100%;
   margin: 0 0 1.25rem;
   overflow-x: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
 }
 .doc table {
   border-collapse: collapse;
@@ -627,14 +670,24 @@ annox-demo {
 }
 .doc th,
 .doc td {
-  padding: 0.5rem 0.9rem 0.5rem 0;
-  border-bottom: 1px solid var(--line);
+  padding: 0.55rem 1rem;
   text-align: left;
   vertical-align: top;
 }
+.doc td {
+  border-top: 1px solid var(--line);
+}
 .doc th {
+  font-size: 0.75rem;
   font-weight: 600;
-  border-bottom-color: var(--muted);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--page) 60%, var(--paper));
+}
+.doc td :not(pre) > code {
+  background: var(--page);
 }
 .doc img {
   display: block;

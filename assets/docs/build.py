@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.11"
-# dependencies = ["markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0"]
+# dependencies = ["markdown-it-py==4.0.0", "mdit-py-plugins==0.5.0", "pygments==2.19.2"]
 # ///
 """Render the spec and the editor READMEs as pages of the website.
 
@@ -25,6 +25,10 @@ from pathlib import Path
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from mdit_py_plugins.anchors import anchors_plugin
+from pygments import highlight
+from pygments.formatters import HtmlFormatter
+from pygments.lexers import get_lexer_by_name
+from pygments.util import ClassNotFound
 
 REPO = "https://github.com/gaardhus/annox"
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,8 +73,20 @@ def slug(text):
     return "".join(kept).replace(" ", "-")
 
 
+def highlight_code(code, lang, _attrs):
+    """Code blocks with a language, as Pygments' spans; style.css colors them."""
+    if not lang or lang == "text":
+        return ""  # markdown-it escapes it as is
+    try:
+        lexer = get_lexer_by_name(lang)
+    except ClassNotFound:
+        return ""
+    return highlight(code, lexer, HtmlFormatter(nowrap=True))
+
+
 def markdown():
-    md = MarkdownIt("commonmark", {"html": False}).enable(["table", "strikethrough"])
+    md = MarkdownIt("commonmark", {"html": False, "highlight": highlight_code})
+    md.enable(["table", "strikethrough"])
     anchors_plugin(md, min_level=1, max_level=4, slug_func=slug, permalink=True, permalinkSymbol="#")
     return md
 
