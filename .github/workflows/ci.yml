@@ -159,3 +159,22 @@ jobs:
         env:
           ANNOX_BIN: ${{ github.workspace }}/target/debug/annox
         run: xvfb-run -a npm run test:e2e
+
+  zed:
+    if: *run-ci
+    name: Zed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2.9.2
+        with:
+          workspaces: |
+            .
+            editors/zed
+      - run: cargo fmt --manifest-path editors/zed/Cargo.toml --check
+      - run: cargo clippy --manifest-path editors/zed/Cargo.toml --target wasm32-wasip2 --locked -- -D warnings
+      - run: cargo build --manifest-path editors/zed/Cargo.toml --target wasm32-wasip2 --locked --release

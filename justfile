@@ -100,6 +100,32 @@ code-install:
 
 vscode: vsix code-install
 
+# Build and link the Zed dev extension. Set ZED_USER_DATA_DIR for a custom profile.
+zed:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd editors/zed
+    data="${ZED_USER_DATA_DIR:-}"
+    if [ -z "$data" ]; then
+        case "$(uname -s)" in
+            Linux) data="${XDG_DATA_HOME:-$HOME/.local/share}/zed" ;;
+            Darwin) data="$HOME/Library/Application Support/Zed" ;;
+            *) echo "Set ZED_USER_DATA_DIR to Zed's data directory." >&2; exit 1 ;;
+        esac
+    fi
+    dest="$data/extensions/installed/annox"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+        if [ ! -L "$dest" ] || [ ! "$dest" -ef "$PWD" ]; then
+            echo "Another annox extension exists at $dest. Uninstall it in Zed first." >&2
+            exit 1
+        fi
+    fi
+    cargo build --locked --release --target wasm32-wasip2 --target-dir target
+    cp target/wasm32-wasip2/release/annox_zed.wasm extension.wasm
+    mkdir -p "$data/extensions/installed"
+    if [ ! -L "$dest" ]; then ln -s "$PWD" "$dest"; fi
+    echo "Linked $dest. Restart Zed to load the extension."
+
 # Build the website in site/: annox-core as WebAssembly, the logos, the install scripts,
 # the animated intro, with its font path pointed at site/fonts, the release notes page
 # from CHANGELOG.md, and pages for the spec, editors and agents. Needs uv.

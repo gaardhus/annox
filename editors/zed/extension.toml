@@ -1,0 +1,13 @@
+id = "annox"
+name = "annox"
+version = "0.1.0"
+schema_version = 1
+authors = ["annox contributors"]
+description = "Review highlights, comments and suggested edits with annox."
+repository = "https://github.com/gaardhus/annox"
+capabilities = [
+    { kind = "download_file", host = "github.com", path = ["gaardhus", "annox", "releases", "download", "**"] },
+]
+
+[language_servers.annox]
+languages = ["Markdown", "Plain Text", "AsciiDoc", "LaTeX", "Typst", "reStructuredText"]

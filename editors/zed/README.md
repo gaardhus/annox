@@ -1,0 +1,65 @@
+# annox for Zed
+
+Review annotations in Markdown, plain text, AsciiDoc, LaTeX, Typst and reStructuredText. The extension runs `annox lsp` alongside your other language servers. It uses standard LSP features (§6.5), so threads appear on hover. There is no separate review panel or tracked typing mode.
+
+## Install from a checkout
+
+1. Install Rust with the `wasm32-wasip2` target. Zed can add the target automatically with rustup.
+2. On Linux or macOS, run `just zed` from the repository root and restart Zed. Alternatively, run [`zed: install dev extension`](https://zed.dev/docs/extensions/developing-extensions) from the command palette and select this directory (`editors/zed`).
+3. Open a trusted project containing `.annox/`. For a new review, [install the CLI](../../README.md#reference-implementation) and run `annox init` at the project root.
+
+The recipe builds the extension and links this checkout into [Zed’s extensions directory](https://zed.dev/docs/extensions/installing-extensions). Keep the checkout in place and rerun `just zed` after changes. For a custom `--user-data-dir`, run `ZED_USER_DATA_DIR=/absolute/path/to/profile just zed`.
+
+To try server changes from this checkout, run `just build` and `just link` from the repository root, then restart the language server in Zed. The extension and language server build separately.
+
+The extension looks for `annox` on your project’s PATH. If missing, it requests the latest stable GitHub release and downloads the server into Zed’s extension directory on Linux (x86-64 or ARM64), Apple silicon and Windows x86-64. For offline use and MCP, install the CLI on PATH. You can also set an explicit server path in Zed’s `settings.json`:
+
+```json
+{
+  "inlay_hints": { "enabled": true },
+  "lsp": {
+    "annox": {
+      "binary": { "path": "/absolute/path/to/annox" },
+      "initialization_options": { "annox": { "diagnostics": "compact", "inlayHints": true } }
+    }
+  }
+}
+```
+
+Zed defaults to `"compact"` diagnostics. The underline and diagnostics list stay visible, and the full diff appears on hover. Set `diagnostics` to `"full"` for both sides of the edit in the diagnostic or `"off"` to hide diagnostics and underlines. Explicit `true` means `"full"` and `false` means `"off"`. Remove an existing `true` override to use the Zed default.
+
+Use [annox configuration](../../README.md#configuration) to share your identity between the server and CLI. Run `annox config` in the project to check it.
+
+## Try a review
+
+Open a copy of the [examples directory](../../examples/) in Zed. The copy keeps your experiments out of the committed examples.
+
+- Enable inlay hints in Zed to see counts beside annotated passages. To hide only annox counts, set `inlayHints` to `false` in the initialization options above.
+- Open the workspace symbol picker and search for `Suggestion` or a reviewer’s name to jump between open threads across files.
+- Select a passage and choose **Highlight selection** from code actions. This works on unsaved text, even when the passage occurs more than once.
+- In `proposal.md`, hover over “only 12 people” to read the thread.
+- Put the cursor on “Keeping documentation next to the code” and open code actions. Try **Approve suggestion** and **Remove my approval** to change your vote. Choose **Accept suggestion** and save. “Solves” changes to “addresses” and annox records the decision in `.annox/`.
+- Use the same menu to reject suggestions, resolve or reopen threads, or reattach an annotation when annox finds a likely match.
+
+## Zed Agent
+
+To let the agent review documents, add a [local MCP server](https://zed.dev/docs/ai/mcp) in the project’s `.zed/settings.json`. Replace the root with the absolute path to the review workspace. The agent gets its own author ID.
+
+```json
+{
+  "context_servers": {
+    "annox": {
+      "command": "annox",
+      "args": ["mcp", "--root", "/absolute/path/to/project", "--author", "urn:agent:zed", "--name", "Zed Agent"]
+    }
+  }
+}
+```
+
+## Development
+
+From this directory, build the extension:
+
+```sh
+cargo build --locked --release --target wasm32-wasip2
+```
