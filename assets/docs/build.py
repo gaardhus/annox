@@ -36,34 +36,21 @@ REPO = "https://github.com/gaardhus/annox"
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = Path(__file__).with_name("page.html")
 
-# Each source, by its path in the repository: the page it becomes, the nav entry it's
-# under, and, for spec pages, its label in the spec's sidebar.
+# Each source maps to its output page and optional sidebar label.
 SPEC_SECTIONS = sorted(p.name for p in (ROOT / "spec").glob("[0-9][0-9]-*.md"))
 PAGES = {
-    "spec/README.md": ("spec/index.html", "spec", "Introduction"),
+    "spec/README.md": ("spec/index.html", "Introduction"),
     **{
-        f"spec/{name}": (f"spec/{name[:-3]}.html", "spec", None)
+        f"spec/{name}": (f"spec/{name[:-3]}.html", None)
         for name in SPEC_SECTIONS
     },
-    "spec/decisions.md": ("spec/decisions.html", "spec", "Design decisions"),
-    "spec/CHANGELOG.md": ("spec/changelog.html", "spec", "Changelog"),
-    "editors/nvim/README.md": ("neovim.html", "neovim", None),
-    "editors/vscode/README.md": ("vscode.html", "vscode", None),
-    "editors/zed/README.md": ("zed.html", "zed", None),
-    "harnesses/README.md": ("agents.html", "agents", None),
+    "spec/decisions.md": ("spec/decisions.html", "Design decisions"),
+    "spec/CHANGELOG.md": ("spec/changelog.html", "Changelog"),
+    "editors/nvim/README.md": ("neovim.html", None),
+    "editors/vscode/README.md": ("vscode.html", None),
+    "editors/zed/README.md": ("zed.html", None),
+    "harnesses/README.md": ("agents.html", None),
 }
-
-# The site's navigation, as on its hand-written pages: (key, label, path or URL).
-NAV = [
-    ("how", "How it works", "how-it-works.html"),
-    ("releases", "Releases", "releases.html"),
-    ("spec", "Spec", "spec/"),
-    ("neovim", "Neovim", "neovim.html"),
-    ("vscode", "VS Code", "vscode.html"),
-    ("zed", "Zed", "zed.html"),
-    ("agents", "Agents", "agents.html"),
-    ("github", "GitHub", REPO),
-]
 
 SECTION_REF = re.compile(r"§(\d+(?:\.\d+)*)")
 NUMBERED = re.compile(r"(\d+(?:\.\d+)*)\.?\s")
@@ -123,7 +110,8 @@ def inline_text(token):
 class Page:
     def __init__(self, md, source):
         self.source = source
-        self.out, self.nav, self.label = PAGES[source]
+        self.out, self.label = PAGES[source]
+        self.is_spec = source.startswith("spec/")
         self.tokens = md.parse((ROOT / source).read_text())
         self.headings = []  # (level, id, text)
         self.description = ""
@@ -169,9 +157,7 @@ def build(site):
             "description": html.escape(summary(page.description)),
             "path": page.out.removesuffix("index.html"),
             "root": root,
-            "home": root or "./",
-            "nav": nav(page, root),
-            "toc_label": "Spec" if page.nav == "spec" else "On this page",
+            "toc_label": "Spec" if page.is_spec else "On this page",
             "toc": toc(page, pages),
             "body": body.rstrip("\n"),
             "source": page.source,
@@ -266,18 +252,6 @@ def summary(text, limit=160):
     return text[: text.rfind(" ", 0, limit)].rstrip(",;:") + "…"
 
 
-def nav(page, root):
-    lines = []
-    for key, label, href in NAV:
-        if not href.startswith("https:"):
-            href = root + href
-        current = ' aria-current="page"' if key == page.nav else ""
-        if href.startswith("https:"):
-            current = f' target="_blank" rel="noopener" aria-label="{label} (opens in a new tab)"'
-        lines.append(f'        <a href="{href}"{current}>{label}</a>')
-    return "\n".join(lines)
-
-
 def toc(page, pages):
     """The spec's pages, with the current one's sections; elsewhere the page's headings."""
     def headings(p):
@@ -288,11 +262,11 @@ def toc(page, pages):
         ]
         return ["          <ul>", *items, "          </ul>"] if items else []
 
-    if page.nav != "spec":
+    if not page.is_spec:
         return "\n".join(line[4:] for line in headings(page))
     lines = ["        <ul>"]
     for p in pages.values():
-        if p.nav != "spec":
+        if not p.is_spec:
             continue
         current = ' aria-current="page"' if p is page else ""
         lines.append(f'          <li><a href="{page.href_to(p.out)}"{current}>{html.escape(p.label)}</a>')
