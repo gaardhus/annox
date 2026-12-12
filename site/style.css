@@ -81,13 +81,77 @@ h2 {
   gap: 0.25rem 1.5rem;
   font-size: 0.95rem;
 }
-.top nav a {
+.top nav a,
+.top summary {
   white-space: nowrap;
   text-decoration: none;
   color: var(--muted);
 }
-.top nav a:hover {
+.top nav a:hover,
+.top summary:hover,
+.top details[open] summary,
+.top details:has([aria-current]) summary {
   color: var(--ink);
+}
+.top details {
+  position: relative;
+}
+.top summary {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  cursor: pointer;
+  list-style: none;
+}
+.top summary::-webkit-details-marker {
+  display: none;
+}
+.top summary::after {
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-15%) rotate(45deg);
+}
+.top details[open] summary::after {
+  transform: translateY(15%) rotate(225deg);
+}
+.top details > div {
+  position: absolute;
+  z-index: 2;
+  right: -0.5rem;
+  top: calc(100% + 0.5rem);
+  min-width: 10rem;
+  max-height: 65vh;
+  overflow-y: auto;
+  padding: 0.35rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  box-shadow: 0 8px 24px #12151c1a;
+}
+.top details a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.45rem;
+}
+.top details a:is(:hover, :focus-visible) {
+  background: var(--page);
+  color: var(--ink);
+}
+@media (max-width: 34rem) {
+  .top nav {
+    position: relative;
+  }
+  .top details {
+    position: static;
+  }
+  .top details > div {
+    inset-inline: 0;
+  }
 }
 /* Links that open in a new tab end in an arrow pointing out. */
 .top nav a[target="_blank"]::after {
@@ -225,7 +289,7 @@ annox-demo {
   font-weight: 600;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .agents img {
+  :root:not([data-theme="light"]) :is(.agents, .top details) img {
     filter: invert(1);
   }
 }
@@ -813,6 +877,18 @@ footer p {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .top summary::after {
+    transition: transform 160ms ease-out;
+  }
+  .top details[open] > div {
+    animation: dropdown-in 160ms ease-out;
+  }
+  @keyframes dropdown-in {
+    from {
+      opacity: 0;
+      transform: translateY(-0.35rem);
+    }
+  }
   html {
     scroll-behavior: smooth;
   }

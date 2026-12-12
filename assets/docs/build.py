@@ -49,6 +49,7 @@ PAGES = {
     "spec/CHANGELOG.md": ("spec/changelog.html", "spec", "Changelog"),
     "editors/nvim/README.md": ("neovim.html", "neovim", None),
     "editors/vscode/README.md": ("vscode.html", "vscode", None),
+    "editors/zed/README.md": ("zed.html", "zed", None),
     "harnesses/README.md": ("agents.html", "agents", None),
 }
 
@@ -59,6 +60,7 @@ NAV = [
     ("spec", "Spec", "spec/"),
     ("neovim", "Neovim", "neovim.html"),
     ("vscode", "VS Code", "vscode.html"),
+    ("zed", "Zed", "zed.html"),
     ("agents", "Agents", "agents.html"),
     ("github", "GitHub", REPO),
 ]

@@ -9,6 +9,7 @@ site/releases.html
 site/spec/
 site/neovim.html
 site/vscode.html
+site/zed.html
 site/agents.html
 
 # Python harnesses

@@ -1,0 +1,5 @@
+Editor icons from Simple Icons (https://github.com/simple-icons/simple-icons)
+Neovim and Zed Industries from v15.20.0
+The Neovim icon has a filled left stroke for small sizes.
+Visual Studio Code from v11.15.0
+CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
