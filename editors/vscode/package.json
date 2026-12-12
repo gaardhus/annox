@@ -2,7 +2,7 @@
   "name": "annox",
   "displayName": "annox",
   "description": "Portable document annotations: comments, suggestions and review threads stored in .annox/.",
-  "version": "0.17.3",
+  "version": "0.18.0",
   "publisher": "gaardhus",
   "license": "MIT",
   "private": true,
@@ -792,8 +792,19 @@
         },
         "annox.suggestionView": {
           "anyOf": [
-            { "type": "string", "enum": ["auto", "interleaved", "blocks"] },
-            { "type": "number", "minimum": 0, "maximum": 1 }
+            {
+              "type": "string",
+              "enum": [
+                "auto",
+                "interleaved",
+                "blocks"
+              ]
+            },
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
           ],
           "default": "auto",
           "description": "Draw each change in place (interleaved) or all old text followed by all new text (blocks). Auto interleaves when at least a quarter of the words are kept. Set a number from 0 to 1 to choose the fraction."

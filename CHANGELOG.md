@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0](https://github.com/gaardhus/annox/compare/v0.17.3...v0.18.0) - 2026-12-12
+
+### Added
+
+- *(nvim)* Mark overlapping annotations' spans while picking one
+- *(nvim)* Write comments and replies in a wrapping Markdown float
+- *(nvim)* Keep the commented text marked while the comment is typed
+- *(cli)* Add annox blame, and list --lines
+- *(nvim)* Draw inline suggestions as changes in place
+- *(vscode)* Interleave inline suggestions by default
+
+### Fixed
+
+- *(nvim)* Ask for a multi-line suggestion in a float
+- *(nvim)* Show what each suggestion changes when picking one
+- *(nvim)* Put a suggestion's author before its text in pickers
+- *(nvim)* Keep an edit float's width fixed while typing
+- *(nvim)* Open the reply float above the thread if not below it
+- *(nvim)* Widen the thread window to show all its key hints
+
+### Documentation
+
+- *(examples)* Add an advanced postmortem example
+- *(examples)* Add an orphaned suggestion to the postmortem
+
 ## [0.17.3](https://github.com/gaardhus/annox/compare/v0.17.2...v0.17.3) - 2026-10-24
 
 ### Fixed
