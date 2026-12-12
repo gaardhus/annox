@@ -255,11 +255,25 @@ def summary(text, limit=160):
 def toc(page, pages):
     """The spec's pages, with the current one's sections; elsewhere the page's headings."""
     def headings(p):
-        items = [
-            f'            <li><a href="#{id}">{html.escape(text)}</a></li>'
-            for level, id, text in p.headings
-            if level == 2
-        ]
+        groups = []
+        for level, id, text in p.headings:
+            if level not in (2, 3):
+                continue
+            link = f'<a href="#{id}">{html.escape(text)}</a>'
+            if level == 2 or not groups:
+                groups.append((link, []))
+            else:
+                groups[-1][1].append(link)
+
+        items = []
+        for link, children in groups:
+            if not children:
+                items.append(f"            <li>{link}</li>")
+                continue
+            items.append(f"            <li>{link}")
+            items.append("              <ul>")
+            items.extend(f"                <li>{child}</li>" for child in children)
+            items.extend(["              </ul>", "            </li>"])
         return ["          <ul>", *items, "          </ul>"] if items else []
 
     if not page.is_spec:

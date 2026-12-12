@@ -638,9 +638,15 @@ annox-demo {
 }
 .doc-toc a {
   display: block;
-  padding: 0.1rem 0;
+  padding: 0.1rem 0.6rem;
   color: var(--muted);
   text-decoration: none;
+}
+.doc-toc a[aria-current="location"] {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: inset 3px 0 var(--accent);
+  border-radius: 0 0.3rem 0.3rem 0;
 }
 .doc-toc a:hover,
 .doc-toc a[aria-current="page"] {
@@ -865,7 +871,7 @@ footer p {
     border-bottom: 1px solid var(--line);
   }
   /* Keep the list of the spec's pages short above the text. */
-  .doc-toc ul ul {
+  .doc-toc a[aria-current="page"] + ul {
     display: none;
   }
   .hero {
