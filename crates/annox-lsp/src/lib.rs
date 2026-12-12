@@ -132,7 +132,7 @@ fn fail<T>(code: i32, message: impl Into<String>) -> Result<T, Failure> {
 
 /// Runs the server on `connection` until shutdown.
 pub fn run(connection: &Connection) -> anyhow::Result<()> {
-    let capabilities = |encoding: Encoding| ServerCapabilities {
+    let capabilities = |encoding: Encoding, hints: bool| ServerCapabilities {
         position_encoding: Some(encoding.kind()),
         text_document_sync: Some(TextDocumentSyncCapability::Options(TextDocumentSyncOptions {
             open_close: Some(true),
@@ -140,6 +140,7 @@ pub fn run(connection: &Connection) -> anyhow::Result<()> {
             save: Some(TextDocumentSyncSaveOptions::Supported(true)),
             ..Default::default()
         })),
+        inlay_hint_provider: hints.then_some(lsp_types::OneOf::Left(true)),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         execute_command_provider: Some(ExecuteCommandOptions {
@@ -168,10 +169,19 @@ pub fn run(connection: &Connection) -> anyhow::Result<()> {
         roots.push(root);
     }
     let options = params.initialization_options.as_ref().and_then(|o| o.get("annox")).cloned().unwrap_or_default();
+    let hints = options.get("inlayHints").and_then(Value::as_bool).unwrap_or(!annox_client);
+    let refresh_hints = hints
+        && params
+            .capabilities
+            .workspace
+            .as_ref()
+            .and_then(|w| w.inlay_hint.as_ref())
+            .and_then(|h| h.refresh_support)
+            .unwrap_or(false);
     connection.initialize_finish(
         id,
         json!({
-            "capabilities": capabilities(encoding),
+            "capabilities": capabilities(encoding, hints),
             "serverInfo": { "name": "annox", "version": env!("CARGO_PKG_VERSION") },
         }),
     )?;
@@ -180,6 +190,8 @@ pub fn run(connection: &Connection) -> anyhow::Result<()> {
         connection,
         encoding,
         annox_client,
+        hints,
+        refresh_hints,
         author: options.get("author").cloned(),
         diagnostics: options.get("diagnostics").and_then(Value::as_bool).unwrap_or(true),
         unread: options.get("unread").and_then(Value::as_bool).unwrap_or(true),
@@ -257,6 +269,8 @@ pub(crate) struct Server<'a> {
     connection: &'a Connection,
     encoding: Encoding,
     annox_client: bool,
+    hints: bool,
+    refresh_hints: bool,
     author: Option<Value>,
     diagnostics: bool,
     /// Whether to track what this session's author has read (§5.13).
@@ -484,6 +498,10 @@ impl Server<'_> {
         let id = req.id.clone();
         let params = req.params;
         match req.method.as_str() {
+            lsp_types::request::InlayHintRequest::METHOD if self.hints => {
+                let result = parse::<lsp_types::InlayHintParams>(params).map(|p| json!(self.inlay_hints(p)));
+                self.reply(id, result);
+            }
             HoverRequest::METHOD => {
                 let result = parse::<HoverParams>(params).map(|p| json!(self.hover(p)));
                 self.reply(id, result);
@@ -844,7 +862,12 @@ impl Server<'_> {
 
     // Pushing state: diagnostics (§6.5.1) and annox/didChangeAnnotations (§6.6.3).
 
-    fn refresh_all(&self) {
+    fn refresh_all(&mut self) {
+        if self.refresh_hints && !self.open.is_empty() {
+            self.next_id += 1;
+            let id = RequestId::from(format!("annox-hints-{}", self.next_id));
+            self.send(Request::new(id, lsp_types::request::InlayHintRefreshRequest::METHOD.into(), ()));
+        }
         for uri in self.open.keys() {
             self.refresh(uri);
         }
@@ -883,7 +906,7 @@ impl Server<'_> {
         self.send(Notification::new("window/logMessage".into(), json!({ "type": 2, "message": message })));
     }
 
-    fn on_rename(&self, p: RenameFilesParams) {
+    fn on_rename(&mut self, p: RenameFilesParams) {
         for file in p.files {
             let (Ok(old), Ok(new)) = (Url::parse(&file.old_uri), Url::parse(&file.new_uri)) else { continue };
             let (Ok(old_path), Ok(new_path)) = (old.to_file_path(), new.to_file_path()) else { continue };

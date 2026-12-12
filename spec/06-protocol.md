@@ -33,6 +33,7 @@ The server answers under `capabilities.experimental.annox` in its `InitializeRes
 |---|---|---|
 | `author` | Author (§2.1) | The identity for events written in this session. If absent, the server uses its configured identity or the git default (§2.7). |
 | `diagnostics` | boolean | Whether to publish annotations as diagnostics (§6.5). The default is `true`. Annox-aware clients that render annotations themselves SHOULD set it to `false`. |
+| `inlayHints` | boolean | Whether to provide inlay hints (§6.5.4). Defaults to `true` for plain clients and `false` for annox-aware clients. |
 | `unread` | boolean | Whether to track what the session's author has read (§5.13). The default is `true`. If `false`, the server writes no read state and removes the author's entry when a document is opened, every view's `unread` is `false`, `annox/unread` returns no documents, and `annox/markRead` marks nothing. |
 
 **Workspaces.** For each workspace folder, and for each opened document outside one, the server finds the annox workspace (§5.1). Documents outside any annox workspace have no annotations. The server creates a workspace (§5.3) only when asked to write the first annotation, and it SHOULD confirm this with the user through `window/showMessageRequest`.
@@ -54,7 +55,7 @@ All ranges on the wire are LSP `Range`s. Offsets appear only inside stored ancho
 
 ## 6.5 Standard LSP features
 
-These work in every LSP client. Annox-aware clients MAY use them too.
+These use standard LSP methods. Which ones are visible depends on the client and its settings. Annox-aware clients MAY use them too.
 
 ### 6.5.1 Diagnostics
 
@@ -97,6 +98,10 @@ The server lists these commands in `executeCommandProvider`. `annox.accept` foll
 `annox.highlight` creates a comment without a body. Its argument carries a TextDocumentIdentifier, an LSP Range and the normalized text version (§3.4) at the time the action was offered. The server MUST reject the command if the document has changed or closed. The approval commands add or remove the session author's 👍 (§4.4.2) without applying the edit or changing the suggestion's status.
 
 LSP has no standard way to ask the user for free text, so writing comments, replies, suggestions, and conflict resolutions requires an annox-aware client.
+
+### 6.5.4 Inlay hints
+
+When enabled, the server advertises `inlayHintProvider` and answers `textDocument/inlayHint` with counts at the ends of located, open annotations in the requested range. Annotations ending at the same position share one hint. Count comments (including visible replies), bodyless highlights and suggestions separately. The tooltip shows the corresponding threads as Markdown (§6.5.2). When annotations change, the server MAY request `workspace/inlayHint/refresh` if the client advertises refresh support.
 
 ## 6.6 Extension methods
 
@@ -225,4 +230,4 @@ Failed requests use JSON-RPC errors with these codes. They are outside the range
 
 - A **Server** MUST implement §6.1–§6.6 and meet the Client semantics of §1.5 for everything it writes. Its core MUST pass all test vectors.
 - An annox-aware editor plugin that exposes every Client action (§1.5) through the extension methods conforms as a **Client** when used with a conforming Server.
-- A plain LSP client used with a Server gets diagnostics, hover, and the commands of §6.5. That doesn't amount to a Client, and it doesn't fully meet the Viewer requirements either, because conflicts are only flagged, not shown in detail.
+- A plain LSP client used with a Server can use the standard features of §6.5. That doesn't amount to a Client, and it doesn't fully meet the Viewer requirements either, because conflicts are only flagged, not shown in detail.

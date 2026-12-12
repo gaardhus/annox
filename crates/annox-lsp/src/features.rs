@@ -1,5 +1,6 @@
-//! The standard LSP features, for plain clients (§6.5): diagnostics, hover,
-//! and code actions and commands.
+//! Standard LSP features for plain clients (§6.5).
+
+use std::collections::BTreeMap;
 
 use annox_core::anchor;
 use annox_core::replay::APPROVAL;
@@ -260,4 +261,47 @@ fn summary(item: &Item) -> String {
     }
     let body = item.state["body"].as_str().and_then(|b| b.lines().next()).filter(|l| !l.is_empty());
     body.or(item.state["label"].as_str()).unwrap_or("Highlight").to_owned()
+}
+
+impl Server<'_> {
+    /// One hint per end position, even when several threads cover the same passage.
+    pub(crate) fn inlay_hints(&self, p: lsp_types::InlayHintParams) -> Vec<Value> {
+        let Some(a) = self.analyze(&p.text_document.uri) else { return vec![] };
+        let lines = LineIndex::new(&a.text, self.encoding);
+        let mut groups = BTreeMap::new();
+        for item in a.items.iter().filter(|i| i.is_open()) {
+            let Some((_, end)) = item.resolution.range else { continue };
+            let pos = lines.position(end);
+            // Include the final boundary when a file has no trailing newline.
+            if p.range.start <= pos && (pos < p.range.end || (pos == p.range.end && end == a.text.chars.len())) {
+                groups.entry(pos).or_insert_with(Vec::new).push(item);
+            }
+        }
+        groups
+            .into_iter()
+            .map(|(position, items)| {
+                let mut counts = BTreeMap::new();
+                for item in &items {
+                    let kind = match item.kind() {
+                        "suggestion" => "suggestion",
+                        _ if !item.state["body"].is_string() => "highlight",
+                        _ => "comment",
+                    };
+                    *counts.entry(kind).or_insert(0) += 1;
+                    *counts.entry("comment").or_insert(0) += a.visible_replies(&item.id).count();
+                }
+                let label = counts
+                    .into_iter()
+                    .filter(|(_, n)| *n > 0)
+                    .map(|(kind, n)| format!("{n} {kind}{}", if n == 1 { "" } else { "s" }))
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                let tooltip = items.iter().map(|i| thread_markdown(i, &a)).collect::<Vec<_>>().join("\n\n---\n\n");
+                json!({
+                    "position": position, "label": label, "paddingLeft": true,
+                    "tooltip": {"kind": "markdown", "value": tooltip}
+                })
+            })
+            .collect()
+    }
 }

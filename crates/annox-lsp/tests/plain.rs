@@ -19,11 +19,12 @@ fn setup() -> (tempfile::TempDir, Client, Value) {
     let file = dir.path().join("draft.md");
     std::fs::write(&file, TEXT).unwrap();
     let doc = json!({"uri":Url::from_file_path(file).unwrap()});
-    let (client, _) = Client::start(json!({
+    let (client, init) = Client::start(json!({
         "rootUri":Url::from_directory_path(dir.path()).unwrap(),
-        "capabilities":{},
+        "capabilities":{"workspace":{"inlayHint":{"refreshSupport":true}}},
         "initializationOptions":{"annox":{"author":{"id":"urn:test:ada","name":"Ada"}}}
     }));
+    assert_eq!(init["capabilities"]["inlayHintProvider"], true);
     client.notify(
         "textDocument/didOpen",
         json!({"textDocument":{
@@ -35,6 +36,37 @@ fn setup() -> (tempfile::TempDir, Client, Value) {
 
 fn actions(c: &mut Client, doc: &Value, selection: Value) -> Value {
     c.call("textDocument/codeAction", json!({"textDocument":doc,"range":selection,"context":{"diagnostics":[]}}))
+}
+
+#[test]
+fn hints_group_at_utf16_end_and_count_only_visible_replies() {
+    let (_dir, mut c, doc) = setup();
+    let root = c.call(
+        "annox/create",
+        json!({"textDocument":doc,"range":range(7,11),
+        "kind":"comment","body":"Source?","label":"Question"}),
+    );
+    c.answer("workspace/inlayHint/refresh", Value::Null);
+    c.call("annox/reply", json!({"parent":root["id"], "body":"See appendix."}));
+    let deleted = c.call("annox/reply", json!({"parent":root["id"], "body":"Gone"}));
+    c.call("annox/delete", json!({"annotation":deleted["id"]}));
+    c.call(
+        "annox/create",
+        json!({"textDocument":doc,"range":range(3,11),
+        "kind":"suggestion","replacement":"Our docs"}),
+    );
+    let params = json!({"textDocument":doc,"range":range(11,12)});
+    let hints = c.call("textDocument/inlayHint", params.clone());
+    assert_eq!(hints.as_array().unwrap().len(), 1);
+    assert_eq!(hints[0]["position"], range(7, 11)["end"]);
+    assert_eq!(hints[0]["label"], "2 comments · 1 suggestion");
+    let tooltip = hints[0]["tooltip"]["value"].as_str().unwrap();
+    assert!(tooltip.contains("Question · 1 reply") && tooltip.contains("See appendix.") && !tooltip.contains("Gone"));
+    assert!(tooltip.contains("- The wiki\n+ Our docs"));
+    assert_eq!(c.call("textDocument/inlayHint", json!({"textDocument":doc,"range":range(0,10)})), json!([]));
+    c.call("workspace/executeCommand", json!({"command":"annox.resolve","arguments":[{"annotation":root["id"]}]}));
+    assert_eq!(c.call("textDocument/inlayHint", params)[0]["label"], "1 suggestion");
+    c.shutdown();
 }
 
 #[test]
@@ -75,5 +107,31 @@ fn approve_and_remove_without_accepting() {
     let md = hover["contents"]["value"].as_str().unwrap();
     assert!(md.contains("stale") && md.contains("> site") && md.contains("- wiki\n+ guide"), "{md}");
     assert!(!actions(&mut c, &doc, range(8, 8)).to_string().contains("annox.approve"));
+    c.shutdown();
+}
+
+#[test]
+fn annox_clients_can_opt_in_to_hints() {
+    for (options, expected) in [(json!({}), Value::Null), (json!({"inlayHints":true}), json!(true))] {
+        let (c, init) = Client::start(json!({"capabilities":{"experimental":{"annox":{}}},
+            "initializationOptions":{"annox":options}}));
+        assert_eq!(init["capabilities"]["inlayHintProvider"], expected);
+        c.shutdown();
+    }
+}
+
+#[test]
+fn hints_at_end_of_file() {
+    let (_dir, mut c, doc) = setup();
+    c.notify(
+        "textDocument/didChange",
+        json!({"textDocument":{"uri":doc["uri"],"version":2},
+        "contentChanges":[{"text":"last word"}]}),
+    );
+    let thread = c.call("annox/create", json!({"textDocument":doc,"range":range(5,9),"kind":"comment","body":"End"}));
+    let request = json!({"textDocument":doc,"range":range(0,9)});
+    assert_eq!(c.call("textDocument/inlayHint", request.clone())[0]["label"], "1 comment");
+    c.call("workspace/executeCommand", json!({"command":"annox.resolve","arguments":[{"annotation":thread["id"]}]}));
+    assert_eq!(c.call("textDocument/inlayHint", request), json!([]));
     c.shutdown();
 }
