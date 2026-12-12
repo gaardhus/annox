@@ -4,7 +4,7 @@ use annox_core::anchor::State;
 use annox_core::replay;
 use serde_json::{json, Value};
 
-use crate::Item;
+use crate::{Analysis, Item};
 
 fn author_line(state: &Value) -> String {
     let name = |a: &Value| a["name"].as_str().or(a["id"].as_str()).unwrap_or("unknown").to_owned();
@@ -126,7 +126,7 @@ fn escape_tildes(md: &str) -> String {
 
 /// A thread as Markdown (§6.5.2): the proposed change first for suggestions,
 /// then the root and its replies.
-pub(crate) fn thread_markdown(item: &Item, replies: Option<&Vec<Value>>) -> String {
+pub(crate) fn thread_markdown(item: &Item, a: &Analysis) -> String {
     let mut parts = Vec::new();
     if let (None, Some(s)) = (item.resolution.range, item.suggested) {
         let mut note =
@@ -141,6 +141,13 @@ pub(crate) fn thread_markdown(item: &Item, replies: Option<&Vec<Value>>) -> Stri
         let r = item.state["edit"]["replacement"].as_str().unwrap_or_default();
         let stale = if item.applicable() { "" } else { " (stale)" };
         let mut change = format!("**Suggestion{stale}:**\n{}", diff_block(&item.target.selectors.quote.exact, r));
+        if !item.applicable() {
+            if let Some((start, end)) = item.resolution.range {
+                let current = a.text.slice(start, end);
+                let quote = current.split('\n').map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n");
+                change.push_str(&format!("\n\n**Current text**\n\n{quote}"));
+            }
+        }
         for line in approval_lines(&item.state) {
             change.push_str(&format!("\n\n{line}"));
         }
@@ -150,6 +157,15 @@ pub(crate) fn thread_markdown(item: &Item, replies: Option<&Vec<Value>>) -> Stri
         parts.push("⚠ **This annotation has conflicting changes.**".into());
     }
     let mut header = author_line(&item.state);
+    if let Some(label) = item.state["label"].as_str().filter(|s| !s.is_empty()) {
+        header.push_str(&format!(" · {label}"));
+    }
+    let replies = a.visible_replies(&item.id).collect::<Vec<_>>();
+    match replies.len() {
+        0 => {}
+        1 => header.push_str(" · 1 reply"),
+        n => header.push_str(&format!(" · {n} replies")),
+    }
     if item.resolution.state == State::Relocated {
         header.push_str(" · relocated");
     }
@@ -163,7 +179,7 @@ pub(crate) fn thread_markdown(item: &Item, replies: Option<&Vec<Value>>) -> Stri
         root.push_str(&format!("\n\n{line}"));
     }
     parts.push(root);
-    for reply in replies.into_iter().flatten().filter(|r| r["deleted"] == json!(false)) {
+    for reply in replies {
         // A thematic break renders as a full-width rule between messages.
         let body = escape_tildes(reply["body"].as_str().unwrap_or_default());
         let mut message = format!("---\n\n{}\n\n{body}", author_line(reply));

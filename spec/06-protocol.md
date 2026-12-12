@@ -75,6 +75,8 @@ Unless disabled, the server publishes a diagnostic for every open root annotatio
 
 Hovering over an annotated range returns the thread as Markdown: the root's author, time, and body, then each reply, each with its reactions (§2.5.7). For suggestions, the proposed change comes first, with who approved it (§4.4.2). Where ranges overlap, every thread at the position is returned. Like diagnostics, hover covers only open annotations: resolved threads and closed suggestions are not shown. An orphaned annotation with a suggested location (§3.7.4) is shown when hovering over that location, marked as orphaned.
 
+The server SHOULD show the label and number of visible replies when present. A suggestion preview SHOULD use a fenced Markdown diff of the original quote and proposed replacement. For stale suggestions with a resolved range, the server SHOULD also show the current text separately.
+
 ### 6.5.3 Code actions and commands
 
 For a range that intersects annotations, `textDocument/codeAction` offers the applicable actions as commands, handled through `workspace/executeCommand`:

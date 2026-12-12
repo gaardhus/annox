@@ -354,6 +354,10 @@ pub(crate) struct Analysis {
 }
 
 impl Analysis {
+    fn visible_replies<'a>(&'a self, id: &str) -> impl Iterator<Item = &'a Value> {
+        self.replies.get(id).into_iter().flatten().filter(|r| r["deleted"] == false)
+    }
+
     fn item(&self, id: &str) -> Option<&Item> {
         self.items.iter().find(|i| i.id == id)
     }

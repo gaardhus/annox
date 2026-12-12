@@ -94,7 +94,7 @@ impl Server<'_> {
             .filter(|i| at(i).is_some_and(|(s, e)| s <= offset && offset <= e))
             .collect();
         let first = at(hits.first()?)?;
-        let sections: Vec<String> = hits.iter().map(|i| thread_markdown(i, a.replies.get(&i.id))).collect();
+        let sections: Vec<String> = hits.iter().map(|i| thread_markdown(i, &a)).collect();
         Some(Hover {
             contents: HoverContents::Markup(MarkupContent {
                 kind: MarkupKind::Markdown,
