@@ -30,7 +30,15 @@ local sync_tint = suggest_mode.sync_tint
 local M = {}
 
 -- Reading or setting these fields of this module goes through to the store.
-local shared = { config = true, state = true, peers = true, suggesting = true, overlay_shown = true }
+local shared = {
+  config = true,
+  state = true,
+  peers = true,
+  suggesting = true,
+  overlay_shown = true,
+  buffer_view = true,
+  flipped = true,
+}
 setmetatable(M, {
   __index = function(_, k)
     if shared[k] then
@@ -134,6 +142,67 @@ function M.overlay(opts)
   vim.api.nvim_exec_autocmds("User", { pattern = "AnnoxOverlay", modeline = false, data = { enabled = enable } })
   vim.cmd.redrawstatus({ bang = true })
   vim.notify("annox: overlay " .. (enable and "on" or "off"), vim.log.levels.INFO)
+end
+
+local views = { interleaved = true, blocks = true, auto = true }
+
+--- Switches how the suggestions under the cursor are drawn inline, between
+--- interleaved and blocks (see `config.suggestion_view`). With `opts.all`,
+--- switches every suggestion in the buffer: to blocks if any is
+--- interleaved, otherwise to interleaved. With `opts.view` ("interleaved",
+--- "blocks", "auto" or a fraction of the words kept), draws every suggestion
+--- in every buffer that way instead. opts: { all?, view? }
+function M.view(opts)
+  opts = opts or {}
+  local bufnr = vim.api.nvim_get_current_buf()
+  local suggestion = function(a)
+    return a.kind == "suggestion"
+  end
+  if opts.view then
+    local view = views[opts.view] and opts.view or tonumber(opts.view)
+    if not view or (type(view) == "number" and (view < 0 or view > 1)) then
+      return vim.notify("annox: usage: :Annox view [interleaved|blocks|auto|0.0-1.0]", vim.log.levels.ERROR)
+    end
+    store.config.suggestion_view = view
+    store.buffer_view = {}
+    store.flipped = {}
+  elseif opts.all then
+    local all = util.buffer_annotations(bufnr, suggestion)
+    if #all == 0 then
+      return vim.notify("annox: no suggestions in this buffer", vim.log.levels.INFO)
+    end
+    local any = false
+    for _, a in ipairs(all) do
+      any = any or render.is_interleaved(bufnr, a)
+    end
+    store.buffer_view[bufnr] = any and "blocks" or "interleaved"
+    vim.notify(
+      "annox: suggestions in this buffer drawn " .. (any and "as blocks" or "interleaved"),
+      vim.log.levels.INFO
+    )
+    for _, a in ipairs(all) do
+      store.flipped[a.id] = nil
+    end
+  else
+    local hits = vim.tbl_filter(suggestion, util.under_cursor(bufnr))
+    if #hits == 0 then
+      return vim.notify("annox: no suggestion under the cursor", vim.log.levels.INFO)
+    end
+    for _, a in ipairs(hits) do
+      store.flipped[a.id] = not store.flipped[a.id] or nil
+    end
+  end
+  if not opts.view and not store.config.inline_suggestions and not store.suggesting[bufnr] then
+    vim.notify(
+      "annox: suggestions are drawn inline only in suggestion mode or with inline_suggestions",
+      vim.log.levels.INFO
+    )
+  end
+  for _, b in ipairs(vim.api.nvim_list_bufs()) do
+    if vim.api.nvim_buf_is_loaded(b) then
+      M.render(b)
+    end
+  end
 end
 
 --- Applies server edits (accepting a suggestion) without turning them into
@@ -243,6 +312,9 @@ local subcommands = {
       return vim.notify("annox: usage: :Annox overlay [on|off]", vim.log.levels.ERROR)
     end
     M.overlay({ enable = arg and arg == "on" })
+  end,
+  view = function(o)
+    M.view({ view = o.fargs[2], all = o.bang })
   end,
   edit = function()
     M.edit()
@@ -354,7 +426,8 @@ function M.setup(opts)
     if not fn then
       return vim.notify("annox: unknown subcommand " .. tostring(o.fargs[1]), vim.log.levels.ERROR)
     end
-    if o.fargs[1] ~= "init" and o.fargs[1] ~= "overlay" and not wait_ready(vim.api.nvim_get_current_buf()) then
+    local global = o.fargs[1] == "init" or o.fargs[1] == "overlay" or (o.fargs[1] == "view" and o.fargs[2])
+    if not global and not wait_ready(vim.api.nvim_get_current_buf()) then
       return
     end
     fn(o)
@@ -366,7 +439,10 @@ function M.setup(opts)
       local args = vim.split(line, "%s+", { trimempty = true })
       local words = vim.tbl_keys(subcommands)
       if #args > 2 or (#args == 2 and line:match("%s$")) then
-        words = args[2] == "overlay" and { "on", "off" } or args[2] == "read" and { "all" } or {}
+        words = args[2] == "overlay" and { "on", "off" }
+          or args[2] == "read" and { "all" }
+          or args[2] == "view" and vim.tbl_keys(views)
+          or {}
       end
       return vim.tbl_filter(function(w)
         return vim.startswith(w, lead)

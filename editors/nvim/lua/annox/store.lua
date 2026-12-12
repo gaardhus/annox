@@ -1,5 +1,6 @@
 --- State shared by the annox modules. `require("annox")` exposes `config`,
---- `state`, `peers`, `suggesting` and `overlay_shown` as its own fields.
+--- `state`, `peers`, `suggesting`, `overlay_shown`, `buffer_view` and
+--- `flipped` as its own fields.
 
 local M = {}
 
@@ -18,6 +19,13 @@ M.config = {
   --- Draw suggestions inline, as struck-through and inserted text, even
   --- outside suggestion mode.
   inline_suggestions = false,
+  --- How inline suggestions are drawn: "interleaved" like tracked changes,
+  --- each changed stretch struck through and followed by its new text;
+  --- "blocks", all the old text struck through and then all the new text; or
+  --- a number from 0 to 1, interleaved when at least that fraction of the
+  --- words are kept. "auto" is 0.25. `:Annox view` switches the suggestion
+  --- under the cursor, and `:Annox! view` every suggestion in the buffer.
+  suggestion_view = "auto",
   --- Key that undoes your last suggestion while in suggestion mode, or false
   --- to leave undo alone.
   suggest_undo_key = "u",
@@ -45,6 +53,15 @@ M.state = {}
 --- Whether annotations and others' cursors are drawn. Toggled with
 --- `:Annox overlay`; buffers in suggestion mode draw theirs regardless.
 M.overlay_shown = true
+
+--- How the suggestions of a buffer are drawn ("interleaved" or "blocks"),
+--- in place of `config.suggestion_view`, by buffer. Toggled with
+--- `:Annox! view`.
+M.buffer_view = {}
+
+--- Suggestions drawn the other way from the rest, by id. Toggled with
+--- `:Annox view`.
+M.flipped = {}
 
 --- Suggestion mode state per buffer (see suggest_mode.lua).
 M.suggesting = {}

@@ -11,6 +11,7 @@ local first_line = util.first_line
 local is_unread = util.is_unread
 local word_changes = worddiff.word_changes
 local inserted_chunks = worddiff.inserted_chunks
+local interleave = worddiff.interleave
 
 local ns = store.ns
 
@@ -25,6 +26,49 @@ local presence_ns = vim.api.nvim_create_namespace("annox_presence")
 --- text instead of underlined.
 local function inline(bufnr, a)
   return a.kind == "suggestion" and a.applicable and (store.config.inline_suggestions or store.suggesting[bufnr] ~= nil)
+end
+
+--- Whether `view` (a `suggestion_view` value) draws a suggestion
+--- interleaved, given whether that reads well with `readable(min_kept)`.
+local function view_interleaves(view, readable)
+  if view == "interleaved" or view == "blocks" then
+    return view == "interleaved"
+  end
+  return readable(type(view) == "number" and view or nil)
+end
+
+--- The spans of suggestion `a` in `bufnr` as `worddiff.interleave` gives
+--- them, or nil when it is drawn as blocks, along with its old and new text.
+local function interleaved_spans(bufnr, a, sl, sc, el, ec)
+  local replacement = a.edit and a.edit.replacement or ""
+  local ok, old = pcall(vim.api.nvim_buf_get_text, bufnr, sl, sc, el, ec, {})
+  old = ok and table.concat(old, "\n") or ""
+  local spans
+  local interleaved = view_interleaves(store.buffer_view[bufnr] or store.config.suggestion_view, function(min_kept)
+    local readable
+    spans, readable = interleave(old, replacement, min_kept)
+    return readable
+  end)
+  if store.flipped[a.id] then
+    interleaved = not interleaved
+  end
+  if interleaved and not spans then
+    spans = interleave(old, replacement)
+  end
+  return interleaved and spans or nil, old, replacement
+end
+
+--- Whether suggestion `a` in `bufnr` is drawn interleaved.
+function M.is_interleaved(bufnr, a)
+  local client = client_for(bufnr)
+  local r = a.resolution and a.resolution.range
+  if not client or not r or r.start.line >= vim.api.nvim_buf_line_count(bufnr) then
+    return false
+  end
+  local enc = client.offset_encoding
+  local el = math.min(r["end"].line, vim.api.nvim_buf_line_count(bufnr) - 1)
+  return interleaved_spans(bufnr, a, r.start.line, byte_col(bufnr, r.start, enc), el, byte_col(bufnr, r["end"], enc))
+    ~= nil
 end
 
 --- How many people approved suggestion `a` (§4.4.2), leaving out those who
@@ -142,28 +186,56 @@ function M.render(bufnr)
         or first_line(a.body)
         or first_line(a.label)
       if inline(bufnr, a) then
-        -- Deleted text struck through, followed by the inserted text.
-        if sl ~= el or sc ~= ec then
-          mark.end_row, mark.end_col, mark.hl_group = el, ec, "AnnoxDeletion"
-        end
         pcall(vim.api.nvim_buf_set_extmark, bufnr, ns, sl, sc, mark)
-        local replacement = a.edit and a.edit.replacement or ""
-        -- The words that changed get a stronger tint on both sides.
-        local ok, old = pcall(vim.api.nvim_buf_get_text, bufnr, sl, sc, el, ec, {})
-        local del, add = word_changes(ok and table.concat(old, "\n") or "", replacement)
-        for _, c in ipairs(del) do
-          pcall(vim.api.nvim_buf_set_extmark, bufnr, ns, sl + c[1], (c[1] == 0 and sc or 0) + c[2], {
-            end_col = (c[1] == 0 and sc or 0) + c[3],
-            hl_group = "AnnoxWordDeletion",
-            priority = 160,
-          })
-        end
-        if replacement ~= "" then
-          pcall(vim.api.nvim_buf_set_extmark, bufnr, ns, el, ec, {
-            virt_text = inserted_chunks(replacement, add),
-            virt_text_pos = "inline",
-            right_gravity = false,
-          })
+        local spans, old, replacement = interleaved_spans(bufnr, a, sl, sc, el, ec)
+        if spans then
+          -- Each changed stretch struck through and followed by its new
+          -- text; what both keep is left as it is.
+          for _, sp in ipairs(spans) do
+            local r0, c0 = sl + sp[1], (sp[1] == 0 and sc or 0) + sp[2]
+            local r1, c1 = sl + sp[3], (sp[3] == 0 and sc or 0) + sp[4]
+            if r0 ~= r1 or c0 ~= c1 then
+              pcall(vim.api.nvim_buf_set_extmark, bufnr, ns, r0, c0, {
+                end_row = r1,
+                end_col = c1,
+                hl_group = "AnnoxDeletion",
+                priority = 160,
+              })
+            end
+            if sp[5] ~= "" then
+              pcall(vim.api.nvim_buf_set_extmark, bufnr, ns, r1, c1, {
+                virt_text = inserted_chunks(sp[5], {}),
+                virt_text_pos = "inline",
+                right_gravity = false,
+              })
+            end
+          end
+        else
+          -- All the old text struck through, then all the new text, with the
+          -- words that changed in a stronger tint on both sides.
+          if sl ~= el or sc ~= ec then
+            pcall(vim.api.nvim_buf_set_extmark, bufnr, ns, sl, sc, {
+              end_row = el,
+              end_col = ec,
+              hl_group = "AnnoxDeletion",
+              priority = 150,
+            })
+          end
+          local del, add = word_changes(old, replacement)
+          for _, c in ipairs(del) do
+            pcall(vim.api.nvim_buf_set_extmark, bufnr, ns, sl + c[1], (c[1] == 0 and sc or 0) + c[2], {
+              end_col = (c[1] == 0 and sc or 0) + c[3],
+              hl_group = "AnnoxWordDeletion",
+              priority = 160,
+            })
+          end
+          if replacement ~= "" then
+            pcall(vim.api.nvim_buf_set_extmark, bufnr, ns, el, ec, {
+              virt_text = inserted_chunks(replacement, add),
+              virt_text_pos = "inline",
+              right_gravity = false,
+            })
+          end
         end
         label = first_line(a.body)
       elseif sl == el and sc == ec then

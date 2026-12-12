@@ -22,6 +22,7 @@ With [lazy.nvim](https://github.com/folke/lazy.nvim). The plugin lives in `edito
       -- author = { id = "mailto:you@example.org", name = "You" },  -- defaults to ~/.config/annox/config.json, then git
       -- presence = false,  -- stop sharing your cursor with collaborators on a sync hub
       -- inline_suggestions = true,  -- always draw suggestions inline, not only in suggestion mode
+      -- suggestion_view = "blocks",  -- inline, all old text then all new text, not each change in place ("interleaved"); or a fraction, e.g. 0.5, of words a suggestion must keep to be drawn in place; default "auto" (0.25)
       -- suggest_undo_key = false,  -- keep `u` as plain undo in suggestion mode
       -- suggest_tint = false,  -- don't tint line numbers and cursor line in suggestion mode
       -- word_diff = false,  -- don't mark the words that changed within a suggestion
@@ -49,6 +50,7 @@ Changes others make to `.annox/`, such as a `git pull`, show up within a second 
 | `:Annox edit`                              | Edit, in a floating window, the text of the comment under the cursor, or the suggested text or explanation of the suggestion, or one of their replies. If there's more than one, you pick which. A suggestion's original text is shown read-only above its suggested text. Esc (in normal mode) or Ctrl+Enter saves and closes, `:w` saves, `:q!` discards. |
 | `:Annox suggesting`                       | Turn suggestion mode on or off for the buffer (see below).                                                                                                                                                                                                                               |
 | `:Annox overlay [on\|off]`                | Hide or show annotations and others' cursors in every buffer, toggling with no argument. Commands still act on hidden annotations, and a buffer in suggestion mode keeps showing its own.                                                                                                |
+| `:Annox view [interleaved\|blocks\|auto\|0.0-1.0]` / `:Annox! view` | Switch how the suggestion under the cursor is drawn inline: each change in place, or all of its old text and then all of its new text. With `!`, switch every suggestion in the buffer: to blocks if any is drawn in place, otherwise all in place. With an argument, draw every suggestion in every buffer that way (see `suggestion_view`). |
 | `:Annox reply`                            | Reply to the thread under the cursor, in a float like `comment`'s, under the thread.                                                                                                                                                                                                                                                    |
 | `:Annox delete`                            | Delete the comment or suggestion under the cursor, or one of its replies, asking which. Deleting hides it: its events are kept. |
 | `:Annox restore`                           | Bring back a deleted comment, suggestion or reply of the buffer, asking which. |
@@ -106,6 +108,8 @@ return {
       { "<leader>as", ":Annox suggest<cr>", desc = "Add suggestion" },
       { "<leader>aS", "<cmd>Annox suggesting<cr>", desc = "Toggle suggestion mode" },
       { "<leader>aT", "<cmd>Annox overlay<cr>", desc = "Toggle overlay" },
+      { "<leader>av", "<cmd>Annox view<cr>", desc = "Toggle suggestion view" },
+      { "<leader>aV", "<cmd>Annox! view<cr>", desc = "Toggle suggestion view in buffer" },
       { "<leader>ae", "<cmd>Annox edit<cr>", desc = "Edit annotation" },
       { "<leader>at", "<cmd>Annox thread<cr>", desc = "Show thread" },
       { "<leader>ar", "<cmd>Annox reply<cr>", desc = "Reply" },
@@ -159,7 +163,7 @@ return {
 
 `:Annox suggesting` turns the buffer into suggestion mode, like "Suggesting" in online editors. You edit as usual, and each time you leave insert mode or finish a normal-mode change such as `dw`, your edits become suggestions and the buffer goes back to its original text. The file never contains suggested text, so saving is always safe.
 
-- Suggestions are drawn inline: deleted text struck through, inserted text after it in green. The words that changed get a stronger tint, diff-so-fancy style, here and in the thread, hover (`K`) and edit windows. Set `word_diff = false` to turn that off, or `strikethrough = false` to keep the deleted text red but not struck through.
+- Suggestions are drawn inline: deleted text struck through, inserted text after it in green. When at least a quarter of the words are kept (`suggestion_view` sets that fraction), each change is drawn in place, like tracked changes, and the kept words are left as they are. Otherwise all the old text is struck through and all the new text follows it, with the words that changed in a stronger tint, diff-so-fancy style, as they are in the thread, hover (`K`) and edit windows. `:Annox view` switches the suggestion under the cursor between the two, `:Annox! view` every suggestion in the buffer, and `suggestion_view = "interleaved"` or `"blocks"` picks one for all. Set `word_diff = false` to turn off the stronger tint, or `strikethrough = false` to keep the deleted text red but not struck through.
 - Changes are widened to whole words: changing `pd` to `pl` suggests `pd` → `pl`, not `d` → `l`.
 - Typing next to a suggestion you made in this session extends it. Delete a word and type its replacement right there, and you get one suggestion.
 - To change text you've already suggested, run `:Annox edit` on it and pick the suggested text. The inline green text can't hold the cursor.

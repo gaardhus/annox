@@ -341,8 +341,15 @@ wait("comments resolved", function()
 end)
 check(#prompts == 1 and prompts[1] == "Resolve 2 comments?", "one prompt: " .. vim.inspect(prompts))
 
--- Inline, the changed words get a stronger tint on both sides.
+-- "auto" interleaves a suggestion that keeps at least a quarter of the
+-- words, and draws a heavier rewrite as blocks.
+local interleave = require("annox.worddiff").interleave
+check(select(2, interleave("a b c d", "a x y z")), "one word of four kept: interleaved")
+check(not select(2, interleave("a b c d e", "a v w x y")), "one word of five kept: blocks")
+
+-- As blocks, the changed words get a stronger tint on both sides.
 annox.config.inline_suggestions = true
+annox.config.suggestion_view = "blocks"
 annox.suggest({ range = line_range(3, 12), replacement = "slow and steady" })
 wait("partial suggestion", function()
   return #suggestions() == 1
@@ -405,6 +412,52 @@ check(
   }),
   "inserted words tinted: " .. vim.inspect(chunks)
 )
+
+-- `:Annox view` on it interleaves it: each change struck through and
+-- followed by its new text, the kept words left alone.
+vim.api.nvim_win_set_cursor(0, { 1, 4 })
+vim.cmd("Annox view")
+local struck, inserted
+wait("interleaved marks", function()
+  struck, inserted = {}, {}
+  for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, vim.api.nvim_get_namespaces().annox, 0, -1, { details = true })) do
+    if m[4].hl_group == "AnnoxDeletion" then
+      table.insert(struck, { m[2], m[3], m[4].end_row, m[4].end_col })
+    elseif m[4].virt_text_pos == "inline" then
+      table.insert(inserted, { m[2], m[3], m[4].virt_text })
+    end
+  end
+  return #inserted == 2
+end)
+check(vim.deep_equal(struck, { { 0, 8, 0, 13 }, { 1, 0, 1, 4 } }), "changes struck: " .. vim.inspect(struck))
+check(
+  vim.deep_equal(inserted, {
+    { 0, 13, { { "3", "AnnoxInsertion" } } },
+    { 1, 4, { { "for", "AnnoxInsertion" } } },
+  }),
+  "new text after each change: " .. vim.inspect(inserted)
+)
+-- `:Annox! view` switches every suggestion in the buffer: to blocks, as one
+-- is interleaved, then back.
+local render = require("annox.render")
+local function drawn_interleaved()
+  return render.is_interleaved(buf, suggestions()[1])
+end
+vim.cmd("Annox! view")
+check(annox.buffer_view[buf] == "blocks" and next(annox.flipped) == nil, "buffer drawn as blocks")
+check(not drawn_interleaved(), "the suggestion is drawn as blocks")
+vim.cmd("Annox! view")
+check(annox.buffer_view[buf] == "interleaved" and drawn_interleaved(), "buffer drawn interleaved")
+-- A number is the fraction of words a suggestion must keep to interleave;
+-- this one keeps half.
+vim.cmd("Annox view 0.6")
+check(annox.config.suggestion_view == 0.6 and next(annox.buffer_view) == nil, "view 0.6 resets the buffer view")
+check(not drawn_interleaved(), "half kept is under 0.6: blocks")
+vim.cmd("Annox view 0.5")
+check(drawn_interleaved(), "half kept meets 0.5: interleaved")
+-- `:Annox view auto` draws every suggestion the configured way again.
+vim.cmd("Annox view auto")
+check(annox.config.suggestion_view == "auto" and next(annox.flipped) == nil, "view auto resets the flips")
 vim.cmd("Annox! reject")
 wait("multi-line suggestion rejected", function()
   return #suggestions() == 0
