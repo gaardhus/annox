@@ -229,9 +229,15 @@ claude --dangerously-load-development-channels server:annox
 
 Then comment `@claude …` in your editor and save. The agent reads files on disk, so it can't quote text you haven't saved yet. Its replies and suggestions appear in your editor as it writes them. Whoever can add annotations to the workspace can address the agent this way, collaborators through git or a sync hub included, so only use it in workspaces whose collaborators you trust with your session.
 
+In [Codex CLI](https://developers.openai.com/codex/cli/), run the [Codex watcher](harnesses/README.md#codex) in a second terminal to queue threads mentioning `@codex` in an existing session. Stop the watcher with Ctrl+C.
+
+In GitHub Copilot CLI, install the [experimental extension](harnesses/README.md#copilot-cli) and run `/annox-watch` to queue threads mentioning `@copilot` in the current session. Run `/annox-watch off` to stop.
+
 In [pi](https://pi.dev), the [annox extension](harnesses/pi/README.md) does the same: start pi with `--annox-watch=@pi`, or run `/annox-watch` in a session.
 
 In [OpenCode 2](https://opencode.ai), install the [annox server plugin](harnesses/opencode/README.md) and run `/annox-watch` to answer threads mentioning `@opencode`. Run `/annox-watch off` before leaving because the server can keep watching after you close the terminal.
+
+For [Antigravity CLI](harnesses/README.md#antigravity-cli), start a dedicated streaming session with `python3 /path/to/annox/harnesses/live/watch.py antigravity`. Use `gemini` or `cursor` instead for [Gemini CLI or Cursor over ACP](harnesses/README.md#gemini-cli-cursor-and-other-acp-agents). Mention `@antigravity`, `@gemini` or `@cursor` in a comment and save.
 
 ## Live sync
 

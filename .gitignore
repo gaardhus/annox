@@ -10,3 +10,6 @@ site/spec/
 site/neovim.html
 site/vscode.html
 site/agents.html
+
+# Python harnesses
+__pycache__/
