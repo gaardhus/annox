@@ -358,6 +358,16 @@ function M.thread(opts)
     local footer = (a.kind == "suggestion" and a.status == "open" and " a approve ·" or "")
       .. " + react · e edit · r reply · d delete · q close "
     pcall(vim.api.nvim_win_set_config, win, { footer = footer, footer_pos = "right" })
+    -- The float is as wide as the thread's text, which can be narrower than
+    -- the footer, and Neovim cuts a footer off on the left. Widen it to fit
+    -- (Neovim moves it left to stay on screen), and fit the height again,
+    -- since wider wraps less.
+    local width = math.min(vim.fn.strdisplaywidth(footer), vim.o.columns - 2)
+    if vim.api.nvim_win_get_width(win) < width then
+      local height = vim.api.nvim_win_get_height(win)
+      vim.api.nvim_win_set_width(win, width)
+      vim.api.nvim_win_set_height(win, math.min(height, vim.api.nvim_win_text_height(win, {}).all))
+    end
     -- Back in the annotated buffer, which the commands act on.
     local function act(fn)
       return function()
