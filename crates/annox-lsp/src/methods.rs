@@ -350,7 +350,7 @@ impl Server<'_> {
     }
 
     /// The annox workspaces of the open documents and the workspace folders.
-    fn workspaces(&self) -> Vec<Workspace> {
+    pub(crate) fn workspaces(&self) -> Vec<Workspace> {
         let mut roots: Vec<Workspace> = self
             .open
             .keys()

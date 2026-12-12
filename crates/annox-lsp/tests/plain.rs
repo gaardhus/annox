@@ -25,6 +25,7 @@ fn setup() -> (tempfile::TempDir, Client, Value) {
         "initializationOptions":{"annox":{"author":{"id":"urn:test:ada","name":"Ada"}}}
     }));
     assert_eq!(init["capabilities"]["inlayHintProvider"], true);
+    assert_eq!(init["capabilities"]["workspaceSymbolProvider"], true);
     client.notify(
         "textDocument/didOpen",
         json!({"textDocument":{
@@ -70,7 +71,7 @@ fn hints_group_at_utf16_end_and_count_only_visible_replies() {
 }
 
 #[test]
-fn highlight_checks_version() {
+fn highlight_checks_version_and_symbols_follow_the_buffer_then_disk() {
     let (_dir, mut c, doc) = setup();
     let highlight = actions(&mut c, &doc, range(7, 11))[0]["command"].clone();
     assert_eq!(highlight["command"], "annox.highlight");
@@ -81,6 +82,14 @@ fn highlight_checks_version() {
         "contentChanges":[{"text":format!("Intro\n{TEXT}")}]}),
     );
     assert_eq!(c.call_err("workspace/executeCommand", highlight), 1003);
+    let symbols = c.call("workspace/symbol", json!({"query":"WIKI"}));
+    assert_eq!(symbols.as_array().unwrap().len(), 1);
+    assert_eq!(symbols[0]["location"]["range"]["start"]["line"], 1);
+    assert_eq!(symbols[0]["name"], "Highlight · Ada · wiki");
+    c.notify("textDocument/didClose", json!({"textDocument":doc}));
+    let symbols = c.call("workspace/symbol", json!({"query":"ada"}));
+    assert_eq!(symbols[0]["location"], json!({"uri":doc["uri"],"range":range(7,11)}));
+    assert_eq!(c.call("workspace/symbol", json!({"query":"unrelated"})), json!([]));
     c.shutdown();
 }
 
@@ -121,7 +130,7 @@ fn annox_clients_can_opt_in_to_hints() {
 }
 
 #[test]
-fn hints_at_end_of_file() {
+fn hints_at_end_of_file_and_symbols_refresh_when_threads_close() {
     let (_dir, mut c, doc) = setup();
     c.notify(
         "textDocument/didChange",
@@ -131,7 +140,9 @@ fn hints_at_end_of_file() {
     let thread = c.call("annox/create", json!({"textDocument":doc,"range":range(5,9),"kind":"comment","body":"End"}));
     let request = json!({"textDocument":doc,"range":range(0,9)});
     assert_eq!(c.call("textDocument/inlayHint", request.clone())[0]["label"], "1 comment");
+    assert_eq!(c.call("workspace/symbol", json!({"query":""}))[0]["name"], "Comment · Ada · End");
     c.call("workspace/executeCommand", json!({"command":"annox.resolve","arguments":[{"annotation":thread["id"]}]}));
+    assert_eq!(c.call("workspace/symbol", json!({"query":""})), json!([]));
     assert_eq!(c.call("textDocument/inlayHint", request), json!([]));
     c.shutdown();
 }

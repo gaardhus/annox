@@ -10,6 +10,7 @@ mod methods;
 pub mod position;
 pub mod render;
 pub mod style;
+mod symbols;
 mod sync;
 mod views;
 
@@ -141,6 +142,7 @@ pub fn run(connection: &Connection) -> anyhow::Result<()> {
             ..Default::default()
         })),
         inlay_hint_provider: hints.then_some(lsp_types::OneOf::Left(true)),
+        workspace_symbol_provider: Some(lsp_types::OneOf::Left(true)),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         execute_command_provider: Some(ExecuteCommandOptions {
@@ -298,6 +300,7 @@ pub(crate) struct Server<'a> {
 pub(crate) struct Cache {
     generation: u64,
     indexes: HashMap<PathBuf, Rc<Index>>,
+    symbols: HashMap<PathBuf, symbols::Catalog>,
     /// Per document: the generation and text version it was built from.
     analyses: HashMap<Url, (u64, String, Rc<Analysis>)>,
     /// Read state per workspace root (§5.13).
@@ -478,6 +481,7 @@ impl Server<'_> {
         let mut cache = self.cache.borrow_mut();
         cache.generation += 1;
         cache.indexes.clear();
+        cache.symbols.clear();
         cache.read_states.clear();
         cache.analyses.clear();
         cache.derived.clear();
@@ -500,6 +504,10 @@ impl Server<'_> {
         match req.method.as_str() {
             lsp_types::request::InlayHintRequest::METHOD if self.hints => {
                 let result = parse::<lsp_types::InlayHintParams>(params).map(|p| json!(self.inlay_hints(p)));
+                self.reply(id, result);
+            }
+            lsp_types::request::WorkspaceSymbolRequest::METHOD => {
+                let result = parse::<lsp_types::WorkspaceSymbolParams>(params).map(|p| json!(self.symbols(&p.query)));
                 self.reply(id, result);
             }
             HoverRequest::METHOD => {
