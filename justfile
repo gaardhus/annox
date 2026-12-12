@@ -3,6 +3,10 @@
 # target/tags/v0.14.0/annox. Tag builds get their own target directory: cargo decides
 # what to rebuild by file times, so sharing target/ makes the next plain build think the
 # older files in the working tree are already built.
+[default]
+_:
+    @just --list
+
 build ref="":
     #!/usr/bin/env bash
     set -euo pipefail
