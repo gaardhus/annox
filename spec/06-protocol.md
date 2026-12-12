@@ -32,7 +32,7 @@ The server answers under `capabilities.experimental.annox` in its `InitializeRes
 | Option | Type | Meaning |
 |---|---|---|
 | `author` | Author (§2.1) | The identity for events written in this session. If absent, the server uses its configured identity or the git default (§2.7). |
-| `diagnostics` | boolean | Whether to publish annotations as diagnostics (§6.5). The default is `true`. Annox-aware clients that render annotations themselves SHOULD set it to `false`. |
+| `diagnostics` | string or boolean | Diagnostic mode (§6.5.1). The server defaults to `"full"`. Clients MAY request `"compact"` for shorter messages or `"off"` to disable diagnostics. For compatibility, `true` means `"full"` and `false` means `"off"`. |
 | `inlayHints` | boolean | Whether to provide inlay hints (§6.5.4). Defaults to `true` for plain clients and `false` for annox-aware clients. |
 | `unread` | boolean | Whether to track what the session's author has read (§5.13). The default is `true`. If `false`, the server writes no read state and removes the author's entry when a document is opened, every view's `unread` is `false`, `annox/unread` returns no documents, and `annox/markRead` marks nothing. |
 
@@ -59,7 +59,7 @@ These use standard LSP methods. Which ones are visible depends on the client and
 
 ### 6.5.1 Diagnostics
 
-Unless disabled, the server publishes a diagnostic for every open root annotation of a document (`textDocument/publishDiagnostics`):
+Unless disabled, the server publishes a diagnostic for every open root annotation of a document (`textDocument/publishDiagnostics`). The table describes full mode.
 
 | Annotation | Range | Severity | Message |
 |---|---|---|---|
@@ -69,6 +69,8 @@ Unless disabled, the server publishes a diagnostic for every open root annotatio
 | Conflicted annotation | resolved range | Warning | the above, prefixed with "Conflict" |
 | Orphaned annotation(s), including orphaned suggestions | start of the document | Warning | "N annotations could not be located" |
 | Orphaned annotation with a suggested location (§3.7.4) | suggested range | Hint | "Orphaned \<kind\> may belong here: " followed by the above |
+
+Compact mode changes only the message. Show the author and a one-line preview of the first nonempty comment line. For suggestions, include the kind and fall back to a replacement preview or a deletion marker when there is no comment. Preserve stale, conflict and orphan warnings. The full thread and diff remain available on hover in all modes.
 
 `source` is `"annox"`, `code` is the annotation kind, and `data` holds `{ "annotation": <id> }`, plus `"suggested": true` for a suggested location. Resolved threads and closed suggestions are not published.
 

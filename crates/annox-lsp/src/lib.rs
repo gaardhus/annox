@@ -44,6 +44,7 @@ use lsp_types::{
 };
 use serde_json::{json, Map, Value};
 
+use crate::features::DiagnosticMode;
 use crate::position::{Encoding, LineIndex};
 
 /// Spec version implemented (§6.2).
@@ -195,7 +196,7 @@ pub fn run(connection: &Connection) -> anyhow::Result<()> {
         hints,
         refresh_hints,
         author: options.get("author").cloned(),
-        diagnostics: options.get("diagnostics").and_then(Value::as_bool).unwrap_or(true),
+        diagnostics: DiagnosticMode::from_option(&options["diagnostics"]),
         unread: options.get("unread").and_then(Value::as_bool).unwrap_or(true),
         open: HashMap::new(),
         next_id: 0,
@@ -274,7 +275,7 @@ pub(crate) struct Server<'a> {
     hints: bool,
     refresh_hints: bool,
     author: Option<Value>,
-    diagnostics: bool,
+    diagnostics: DiagnosticMode,
     /// Whether to track what this session's author has read (§5.13).
     pub(crate) unread: bool,
     open: HashMap<Url, OpenDoc>,
@@ -573,7 +574,7 @@ impl Server<'_> {
             DidCloseTextDocument::METHOD => {
                 if let Ok(p) = serde_json::from_value::<DidCloseTextDocumentParams>(n.params) {
                     self.open.remove(&p.text_document.uri);
-                    if self.diagnostics {
+                    if self.diagnostics != DiagnosticMode::Off {
                         self.send_diagnostics(p.text_document.uri, vec![]);
                     }
                 }
@@ -886,11 +887,11 @@ impl Server<'_> {
     }
 
     fn refresh(&self, uri: &Url) {
-        if !self.diagnostics && !self.annox_client {
+        if self.diagnostics == DiagnosticMode::Off && !self.annox_client {
             return;
         }
         let a = self.analyze(uri);
-        if self.diagnostics {
+        if self.diagnostics != DiagnosticMode::Off {
             let diagnostics = a.as_ref().map(|a| self.diagnostics_for(a)).unwrap_or_default();
             self.send_diagnostics(uri.clone(), diagnostics);
         }

@@ -146,3 +146,92 @@ fn hints_at_end_of_file_and_symbols_refresh_when_threads_close() {
     assert_eq!(c.call("textDocument/inlayHint", request), json!([]));
     c.shutdown();
 }
+
+#[test]
+fn diagnostic_modes_leave_the_hover_diff_intact() {
+    let (dir, mut writer, doc) = setup();
+    writer.call(
+        "annox/create",
+        json!({
+            "textDocument":doc, "range":range(7,11), "kind":"suggestion",
+            "body":"Check this first.\nSecond line.", "replacement":"guide"
+        }),
+    );
+    writer.shutdown();
+    let full = "Suggestion: \"wiki\" → \"guide\"";
+    for (mode, expected) in [
+        (json!("compact"), Some("Ada: Suggestion · Check this first.")),
+        (json!("full"), Some(full)),
+        (json!(true), Some(full)),
+        (json!("off"), None),
+        (json!(false), None),
+    ] {
+        let (mut client, _) = Client::start(json!({
+            "capabilities":{}, "initializationOptions":{"annox":{"diagnostics":mode,"author":{"id":"urn:test:ada"}}}
+        }));
+        client.notify(
+            "textDocument/didOpen",
+            json!({"textDocument":{
+                "uri":doc["uri"], "languageId":"markdown", "version":1, "text":TEXT
+            }}),
+        );
+        let id = client.request("textDocument/hover", json!({"textDocument":doc,"position":range(8,8)["start"]}));
+        let mut messages = vec![];
+        let hover = client.recv_until(|msg| match msg {
+            lsp_server::Message::Notification(n) if n.method == "textDocument/publishDiagnostics" => {
+                let diag = &n.params["diagnostics"][0];
+                assert_eq!(diag["range"], range(7, 11));
+                assert_eq!(diag["severity"], 3);
+                messages.push(diag["message"].clone());
+                None
+            }
+            lsp_server::Message::Response(r) if r.id == id => Some(r.response_result.unwrap()),
+            _ => None,
+        });
+        assert_eq!(messages, expected.into_iter().map(Value::from).collect::<Vec<_>>(), "{mode}");
+        let markdown = hover["contents"]["value"].as_str().unwrap();
+        assert!(markdown.contains("- wiki\n+ guide") && markdown.contains("Second line."));
+        client.shutdown();
+    }
+    drop(dir);
+}
+
+#[test]
+fn compact_diagnostics_preview_edits_without_comments_and_truncate_at_words() {
+    let (_dir, mut writer, doc) = setup();
+    for replacement in ["new\nword", ""] {
+        writer.call(
+            "annox/create",
+            json!({
+                "textDocument":doc,"range":range(7,11),"kind":"suggestion","replacement":replacement
+            }),
+        );
+    }
+    let body = "Let’s hold the upper bound until the DBAs confirm 1,000 is safe for larger pools.";
+    writer.call(
+        "annox/create",
+        json!({
+            "textDocument":doc,"range":range(7,11),"kind":"suggestion","body":body,"replacement":"guide"
+        }),
+    );
+    writer.shutdown();
+    let (client, _) = Client::start(json!({
+        "capabilities":{}, "initializationOptions":{"annox":{"diagnostics":"compact","author":{"id":"urn:test:ada"}}}
+    }));
+    client.notify(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":doc["uri"], "languageId":"markdown", "version":1, "text":TEXT
+        }}),
+    );
+    let published = client.notification("textDocument/publishDiagnostics");
+    let messages: Vec<_> =
+        published["diagnostics"].as_array().unwrap().iter().map(|d| d["message"].as_str().unwrap()).collect();
+    assert!(messages.contains(&"Ada: Suggestion · → new word"));
+    assert!(messages.contains(&"Ada: Suggestion · Delete selection"));
+    assert!(
+        messages.contains(&"Ada: Suggestion · Let’s hold the upper bound until the DBAs confirm 1,000 is…"),
+        "{messages:?}"
+    );
+    client.shutdown();
+}

@@ -19,6 +19,32 @@ use crate::{
     fail, Analysis, Item, Server, Work, INVALID_OPERATION, INVALID_PARAMS, STALE_SUGGESTION, UNKNOWN_ANNOTATION,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DiagnosticMode {
+    Full,
+    Compact,
+    Off,
+}
+
+impl DiagnosticMode {
+    pub(crate) fn from_option(value: &Value) -> Self {
+        match value {
+            Value::Bool(false) => Self::Off,
+            Value::String(mode) if mode == "off" => Self::Off,
+            Value::String(mode) if mode == "compact" => Self::Compact,
+            _ => Self::Full,
+        }
+    }
+
+    fn summary(self, item: &Item) -> String {
+        if self == Self::Compact {
+            compact_summary(item)
+        } else {
+            summary(item)
+        }
+    }
+}
+
 impl Server<'_> {
     pub(crate) fn send_diagnostics(&self, uri: Url, diagnostics: Vec<Diagnostic>) {
         let params = PublishDiagnosticsParams { uri, diagnostics, version: None };
@@ -38,7 +64,11 @@ impl Server<'_> {
                         severity: Some(DiagnosticSeverity::HINT),
                         code: Some(NumberOrString::String(item.kind().to_owned())),
                         source: Some("annox".into()),
-                        message: format!("Orphaned {} may belong here: {}", item.kind(), summary(item)),
+                        message: format!(
+                            "Orphaned {} may belong here: {}",
+                            item.kind(),
+                            self.diagnostics.summary(item)
+                        ),
                         data: Some(json!({ "annotation": item.id, "suggested": true })),
                         ..Default::default()
                     });
@@ -46,13 +76,14 @@ impl Server<'_> {
                 continue;
             };
             let (mut severity, mut message) = if item.kind() == "suggestion" {
-                let q = &item.target.selectors.quote.exact;
-                let r = item.state["edit"]["replacement"].as_str().unwrap_or_default();
-                let text = format!("Suggestion: \"{q}\" → \"{r}\"");
+                let text = match self.diagnostics {
+                    DiagnosticMode::Compact => compact_summary(item),
+                    _ => format!("Suggestion: {}", summary(item)),
+                };
                 let text = if item.applicable() { text } else { format!("Stale {text}") };
                 (DiagnosticSeverity::INFORMATION, text)
             } else {
-                (DiagnosticSeverity::HINT, summary(item))
+                (DiagnosticSeverity::HINT, self.diagnostics.summary(item))
             };
             if item.conflicted() {
                 severity = DiagnosticSeverity::WARNING;
@@ -250,6 +281,31 @@ fn offered_commands(item: &Item, reader: &str) -> Vec<(&'static str, &'static st
         }
     }
     commands
+}
+
+/// Keep the diagnostics list recognizable without repeating the hover diff.
+fn compact_summary(item: &Item) -> String {
+    let author = &item.state["author"];
+    let name = author["name"].as_str().filter(|s| !s.trim().is_empty()).or(author["id"].as_str()).unwrap_or("Unknown");
+    let body = item.state["body"].as_str().and_then(|b| b.lines().map(str::trim).find(|line| !line.is_empty()));
+    let detail = if item.kind() == "suggestion" {
+        match body {
+            Some(line) => format!("Suggestion · {line}"),
+            None => match item.state["edit"]["replacement"].as_str().unwrap_or_default() {
+                "" => "Suggestion · Delete selection".into(),
+                replacement => format!("Suggestion · → {replacement}"),
+            },
+        }
+    } else {
+        body.or(item.state["label"].as_str()).unwrap_or("Highlight").to_owned()
+    };
+    let message = format!("{name}: {detail}").split_whitespace().collect::<Vec<_>>().join(" ");
+    if message.chars().nth(80).is_none() {
+        return message;
+    }
+    let prefix = message.chars().take(79).collect::<String>();
+    let short = prefix.rsplit_once(' ').map(|(words, _)| words).filter(|words| words.chars().count() >= 60);
+    format!("{}…", short.unwrap_or(&prefix).trim_end())
 }
 
 /// A comment's first line of body, or its label, for diagnostics.
