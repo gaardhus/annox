@@ -273,7 +273,7 @@ fn reattach_an_orphan_to_its_suggested_location() {
     );
     let actions = client.response(&actions).unwrap();
     let titles: Vec<&str> = actions.as_array().unwrap().iter().map(|a| a["title"].as_str().unwrap()).collect();
-    assert_eq!(titles, ["Re-attach orphaned comment here", "Resolve thread"]);
+    assert_eq!(titles, ["Highlight selection", "Re-attach orphaned comment here", "Resolve thread"]);
 
     let reattach = client.request(
         "workspace/executeCommand",

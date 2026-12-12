@@ -112,27 +112,33 @@ impl Server<'_> {
         let lines = LineIndex::new(&a.text, self.encoding);
         let (from, to) = (lines.offset(p.range.start), lines.offset(p.range.end));
         let mut actions = Vec::new();
+        if from < to && self.open.contains_key(&p.text_document.uri) {
+            actions.push(action(
+                "annox.highlight",
+                "Highlight selection",
+                json!({
+                    "textDocument": p.text_document, "range": p.range, "version": a.text.version
+                }),
+            ));
+        }
         for item in &a.items {
             let Some((s, e)) = item.resolution.range.or(item.suggested.map(|s| s.range)) else { continue };
             if s > to || e < from || item.deleted() {
                 continue;
             }
             for (command, title) in offered_commands(item, &a.reader) {
-                actions.push(CodeActionOrCommand::CodeAction(CodeAction {
-                    title: title.into(),
-                    command: Some(Command {
-                        title: title.into(),
-                        command: command.into(),
-                        arguments: Some(vec![json!({ "annotation": item.id })]),
-                    }),
-                    ..Default::default()
-                }));
+                actions.push(action(command, title, json!({ "annotation": item.id })));
             }
         }
         actions
     }
 
     pub(crate) fn execute(&mut self, id: RequestId, p: ExecuteCommandParams) {
+        if p.command == "annox.highlight" {
+            let result = self.highlight(p.arguments.first().unwrap_or(&Value::Null));
+            self.reply(id, result);
+            return self.refresh_all();
+        }
         let annotation = p.arguments.first().and_then(|a| a.get("annotation")).and_then(Value::as_str);
         let Some(annotation) = annotation.map(str::to_owned) else {
             return self.reply(id, fail(INVALID_PARAMS, "missing annotation argument"));
@@ -173,6 +179,23 @@ impl Server<'_> {
         self.refresh_all();
     }
 
+    fn highlight(&self, params: &Value) -> Result<Value, crate::Failure> {
+        let doc = crate::parse::<lsp_types::TextDocumentIdentifier>(params["textDocument"].clone())?;
+        let range = crate::parse::<lsp_types::Range>(params["range"].clone())?;
+        let Some(open) = self.open.get(&doc.uri) else {
+            return fail(INVALID_OPERATION, "highlight requires an open document");
+        };
+        if params["version"] != open.text.version {
+            return fail(INVALID_OPERATION, "the selection has changed");
+        }
+        let lines = LineIndex::new(&open.text, self.encoding);
+        let (start, end) = (lines.offset(range.start), lines.offset(range.end));
+        if start >= end || lines.range(start, end) != range {
+            return fail(INVALID_PARAMS, "invalid highlight range");
+        }
+        self.m_create(&json!({"textDocument": doc, "range": range, "kind": "comment"})).map(|_| Value::Null)
+    }
+
     /// Applies a suggestion through `workspace/applyEdit`; the status event
     /// is written when the client confirms (§6.6.2).
     pub(crate) fn accept(&mut self, command: RequestId, uri: Url, a: &Analysis, annotation: &str, respond_view: bool) {
@@ -190,6 +213,14 @@ impl Server<'_> {
             Err(_) => self.reply(command, fail(STALE_SUGGESTION, "the suggestion is stale")),
         }
     }
+}
+
+fn action(command: &str, title: &str, argument: Value) -> CodeActionOrCommand {
+    CodeActionOrCommand::CodeAction(CodeAction {
+        title: title.into(),
+        command: Some(Command { title: title.into(), command: command.into(), arguments: Some(vec![argument]) }),
+        ..Default::default()
+    })
 }
 
 /// The commands offered for an annotation (§6.5.3).

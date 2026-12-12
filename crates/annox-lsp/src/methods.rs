@@ -171,7 +171,7 @@ impl Server<'_> {
         self.refresh_all();
     }
 
-    fn m_create(&self, params: &Value) -> Result<Value, Failure> {
+    pub(crate) fn m_create(&self, params: &Value) -> Result<Value, Failure> {
         let uri = uri_param(&params["textDocument"], "uri")?;
         let a = self.analyze_uri(&uri)?;
         let kind = str_param(params, "kind")?;

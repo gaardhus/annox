@@ -38,6 +38,21 @@ fn actions(c: &mut Client, doc: &Value, selection: Value) -> Value {
 }
 
 #[test]
+fn highlight_checks_version() {
+    let (_dir, mut c, doc) = setup();
+    let highlight = actions(&mut c, &doc, range(7, 11))[0]["command"].clone();
+    assert_eq!(highlight["command"], "annox.highlight");
+    c.call("workspace/executeCommand", highlight.clone());
+    c.notify(
+        "textDocument/didChange",
+        json!({"textDocument":{"uri":doc["uri"],"version":2},
+        "contentChanges":[{"text":format!("Intro\n{TEXT}")}]}),
+    );
+    assert_eq!(c.call_err("workspace/executeCommand", highlight), 1003);
+    c.shutdown();
+}
+
+#[test]
 fn approve_and_remove_without_accepting() {
     let (_dir, mut c, doc) = setup();
     c.call("annox/create", json!({"textDocument":doc,"range":range(7,11),"kind":"suggestion","replacement":"guide"}));

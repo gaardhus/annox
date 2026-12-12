@@ -83,6 +83,7 @@ For a range that intersects annotations, `textDocument/codeAction` offers the ap
 
 | Command | Arguments | Offered when |
 |---|---|---|
+| `annox.highlight` | `{ textDocument, range, version }` | nonempty selection in an open document in an annox workspace |
 | `annox.approve` | `{ annotation }` | open, applicable suggestion without the session author's approval |
 | `annox.removeApproval` | `{ annotation }` | open suggestion with the session author's approval, including an earlier version |
 | `annox.accept` | `{ annotation }` | open, applicable suggestion |
@@ -93,7 +94,7 @@ For a range that intersects annotations, `textDocument/codeAction` offers the ap
 
 The server lists these commands in `executeCommandProvider`. `annox.accept` follows §6.6.2.
 
-The approval commands add or remove the session author's 👍 (§4.4.2) without applying the edit or changing the suggestion's status.
+`annox.highlight` creates a comment without a body. Its argument carries a TextDocumentIdentifier, an LSP Range and the normalized text version (§3.4) at the time the action was offered. The server MUST reject the command if the document has changed or closed. The approval commands add or remove the session author's 👍 (§4.4.2) without applying the edit or changing the suggestion's status.
 
 LSP has no standard way to ask the user for free text, so writing comments, replies, suggestions, and conflict resolutions requires an annox-aware client.
 
