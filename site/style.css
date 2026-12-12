@@ -472,22 +472,19 @@ annox-demo {
 .release ul + h3 {
   margin-top: 1.75rem;
 }
+.release h4 {
+  margin: 0.9rem 0 0.3rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.release h3 + h4 {
+  margin-top: 0;
+}
 .release li + li {
   margin-top: 0.3rem;
 }
 .release li::marker {
   color: var(--muted);
-}
-.scope {
-  font: 0.78em var(--mono);
-  color: var(--muted);
-  white-space: nowrap;
-}
-.scope::before {
-  content: "(";
-}
-.scope::after {
-  content: ")";
 }
 
 footer {

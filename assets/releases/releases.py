@@ -23,6 +23,27 @@ GROUP = re.compile(r"### (\S.*)")
 ITEM = re.compile(r"- (?:\*\(([^)]+)\)\* )?(\S.*)")
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 
+# What each commit scope is called on the page, in the order the scopes are shown within
+# a group. A scope that isn't listed is shown as it is, after these.
+SCOPES = {
+    "cli": "CLI",
+    "core": "Core",
+    "lsp": "Language server",
+    "mcp": "MCP server",
+    "sync": "Sync",
+    "nvim": "Neovim",
+    "vscode": "VS Code",
+    "editors": "Editors",
+    "skill": "Agent skill",
+    "install": "Installer",
+    "spec": "Spec",
+    "anchoring": "Anchoring",
+    "examples": "Examples",
+    "readme": "README",
+    "intro": "Intro",
+    "site": "Website",
+}
+
 
 def parse(text):
     """Return the releases, newest first, as (version, diff, date, groups) tuples,
@@ -69,6 +90,22 @@ def inline(text):
     return "".join(out)
 
 
+def by_scope(items):
+    """The messages of one group by scope: unscoped first, then in SCOPES order."""
+    scopes = {}
+    for scope, message in items:
+        scopes.setdefault(scope, []).append(message)
+    order = list(SCOPES)
+    return sorted(
+        scopes.items(),
+        key=lambda pair: (
+            pair[0] is not None,
+            order.index(pair[0]) if pair[0] in SCOPES else len(order),
+            pair[0] or "",
+        ),
+    )
+
+
 def render(releases):
     out = []
     for version, diff, date, groups in releases:
@@ -91,11 +128,14 @@ def render(releases):
         for name, items in groups:
             breaking = ' class="breaking"' if name == "Breaking changes" else ""
             out.append(f"            <h3{breaking}>{html.escape(name)}</h3>")
-            out.append("            <ul>")
-            for scope, message in items:
-                badge = f'<span class="scope">{html.escape(scope)}</span> ' if scope else ""
-                out.append(f"              <li>{badge}{inline(message)}</li>")
-            out.append("            </ul>")
+            for scope, messages in by_scope(items):
+                if scope:
+                    title = SCOPES.get(scope, scope)
+                    out.append(f"            <h4>{html.escape(title)}</h4>")
+                out.append("            <ul>")
+                for message in messages:
+                    out.append(f"              <li>{inline(message)}</li>")
+                out.append("            </ul>")
         out.append("          </div>")
         out.append("        </article>")
     return "\n".join(out) + "\n"
