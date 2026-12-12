@@ -142,12 +142,10 @@
               </button>
               <button aria-pressed="false" data-value="windows">Windows</button>
             </div>
-            <div class="tabs" data-option="skill">
-              <button aria-pressed="true" data-value="">CLI</button>
-              <button aria-pressed="false" data-value="skill">
-                CLI and agent skill
-              </button>
-            </div>
+            <label class="toggle">
+              <input type="checkbox" id="install-skill" autocomplete="off" />
+              Also install the agent skill
+            </label>
           </div>
           <div class="copyable">
             <pre><span class="prompt" id="install-prompt" aria-hidden="true">$ </span><code id="install-cmd" class="shell">curl -fsSL https://gaardhus.github.io/annox/install.sh | sh</code></pre>
@@ -311,6 +309,11 @@ A good annotation should behave like a pencil mark: it belongs to the document, 
           );
         }
       }
+      document
+        .getElementById("install-skill")
+        .addEventListener("change", (e) =>
+          select("skill", e.target.checked ? "skill" : ""),
+        );
       const platform = navigator.userAgentData?.platform ?? navigator.platform;
       if (/^win/i.test(platform)) select("os", "windows");
 

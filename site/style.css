@@ -372,6 +372,24 @@ annox-demo {
   color: var(--ink);
   border-bottom-color: var(--accent);
 }
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font: 500 0.85rem var(--sans);
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0.2rem 0;
+}
+.toggle:hover,
+.toggle:has(:checked) {
+  color: var(--ink);
+}
+.toggle input {
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
 .copyable pre {
   margin: 0;
   padding-right: 3.75rem;
