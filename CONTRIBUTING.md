@@ -8,7 +8,7 @@ Bug reports, fixes, and ideas are welcome. For anything bigger than a small fix,
 - **`crates/`** is the Rust reference implementation. `annox-core` is the library (§2–§5), `annox-sync` the hub and replica (§7), `annox-lsp` the `annox` binary (the CLI, `annox lsp`, `annox mcp`, and `annox hub`), and `annox-wasm` builds `annox-core` for the website's demo.
 - **`editors/`** has the [Neovim plugin](editors/nvim/README.md) and the [VS Code extension](editors/vscode/README.md).
 - **`harnesses/`** is for agent harnesses: [`skills/annox/`](harnesses/skills/annox/SKILL.md) is the agent skill, and [`pi/`](harnesses/pi/README.md) the pi extension.
-- **`site/`** is the website, built with `just site`.
+- **`site/`** is the website, built with `just site`, which also publishes the spec and the editor READMEs as pages of it (`assets/docs/`).
 
 ## Building and testing
 
@@ -47,7 +47,7 @@ A user-facing feature isn't done until everything that shows or explains it does
 - **[`README.md`](README.md)**: the overview, the CLI examples, and the description of `examples/`. Its command listing is `annox -h`, which a test checks; `just readme` regenerates it, and so does the pre-commit hook when the commands change. The examples under it run as a test, `crates/annox-lsp/tests/readme.rs`.
 - **Editor READMEs**: [`editors/nvim/README.md`](editors/nvim/README.md) (commands and thread keys) and [`editors/vscode/README.md`](editors/vscode/README.md).
 - **The agent skill**, [`harnesses/skills/annox/SKILL.md`](harnesses/skills/annox/SKILL.md), and the MCP tool descriptions in `crates/annox-lsp/src/mcp.rs`.
-- **The website**: [`site/index.html`](site/index.html), [`site/how-it-works.html`](site/how-it-works.html), and the live demo in [`site/annox-demo/`](site/annox-demo/annox-demo.js), which runs `annox-core` and can show the feature. Check them with `just serve-site`.
+- **The website**: [`site/index.html`](site/index.html), [`site/how-it-works.html`](site/how-it-works.html), and the live demo in [`site/annox-demo/`](site/annox-demo/annox-demo.js), which runs `annox-core` and can show the feature. Check them with `just serve-site`. The spec and the editor READMEs are published as pages too, so a link in them to a file or heading that doesn't exist fails `just site`.
 - **The workflow diagram**, [`assets/annox-workflow.svg`](assets/annox-workflow.svg), shown in the README and on the site.
 - **The animated intro**, [`assets/intro/annox-intro.html`](assets/intro/annox-intro.html). `just site` copies it to the site; re-render the video with `just intro-video`.
 - **The example**, [`examples/`](examples/): add a few annotations that use the feature, written with the example's authors (`mailto:sam@example.com`, `urn:agent:claude`).

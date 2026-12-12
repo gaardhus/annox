@@ -487,6 +487,176 @@ annox-demo {
   color: var(--muted);
 }
 
+/* Pages built from the repository's Markdown (the spec and the editor READMEs) by
+   assets/docs/build.py, with a sidebar of sections. */
+.doc-layout {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  gap: 3.5rem;
+  padding: 2.5rem 0 4rem;
+}
+.doc-toc {
+  align-self: start;
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  font-size: 0.9rem;
+}
+.doc-toc ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.doc-toc li {
+  margin: 0.15rem 0;
+}
+.doc-toc ul ul {
+  margin: 0.35rem 0 0.6rem 0.1rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.doc-toc a {
+  display: block;
+  padding: 0.1rem 0;
+  color: var(--muted);
+  text-decoration: none;
+}
+.doc-toc a:hover,
+.doc-toc a[aria-current="page"] {
+  color: var(--ink);
+}
+.doc-toc a[aria-current="page"] {
+  font-weight: 600;
+}
+
+.doc {
+  max-width: 46rem;
+  line-height: 1.65;
+}
+.doc h1 {
+  font-size: clamp(2rem, 4.5vw, 2.75rem);
+  line-height: 1.15;
+  margin-bottom: 1.25rem;
+}
+.doc h2 {
+  font-size: 1.5rem;
+  margin: 2.75rem 0 0.75rem;
+}
+.doc h3 {
+  font-size: 1.15rem;
+  margin: 2rem 0 0.5rem;
+  letter-spacing: -0.01em;
+}
+.doc h4 {
+  font-size: 1rem;
+  margin: 1.5rem 0 0.4rem;
+}
+.doc :is(h1, h2, h3, h4) {
+  position: relative;
+  line-height: 1.25;
+  scroll-margin-top: 1.5rem;
+}
+/* In the margin, so that it never wraps onto a line of its own. */
+.header-anchor {
+  position: absolute;
+  right: 100%;
+  padding-right: 0.3em;
+  color: var(--muted);
+  font-weight: 400;
+  text-decoration: none;
+  opacity: 0;
+}
+:is(h1, h2, h3, h4):hover > .header-anchor,
+.header-anchor:focus-visible {
+  opacity: 1;
+}
+.doc p,
+.doc ul,
+.doc ol {
+  margin: 0 0 1rem;
+}
+.doc li + li,
+.doc li > ul,
+.doc li > ol {
+  margin-top: 0.3rem;
+}
+.doc li > p {
+  margin: 0;
+}
+.doc a:hover code {
+  color: var(--accent);
+}
+.doc :not(pre) > code {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.05em 0.3em;
+}
+.doc pre {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.1rem;
+  overflow-x: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: 0.8rem/1.6 var(--mono);
+}
+.doc pre code {
+  font: inherit;
+}
+/* The spec's rationale notes. */
+.doc blockquote {
+  margin: 0 0 1.25rem;
+  padding: 0.1rem 0 0.1rem 1.1rem;
+  border-left: 3px solid var(--highlight);
+  color: var(--muted);
+}
+.doc blockquote p:last-child {
+  margin-bottom: 0;
+}
+.doc .table {
+  margin: 0 0 1.25rem;
+  overflow-x: auto;
+}
+.doc table {
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.doc th,
+.doc td {
+  padding: 0.5rem 0.9rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.doc th {
+  font-weight: 600;
+  border-bottom-color: var(--muted);
+}
+.doc img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5rem 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.doc hr {
+  margin: 2.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.doc .doc-source {
+  margin-top: 3.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 footer {
   border-top: 1px solid var(--line);
   padding: 1.5rem 0 2.5rem;
@@ -509,6 +679,21 @@ footer p {
   }
   .release > header {
     position: static;
+  }
+  .doc-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    padding-top: 1rem;
+  }
+  .doc-toc {
+    position: static;
+    max-height: none;
+    padding-bottom: 1.25rem;
+    border-bottom: 1px solid var(--line);
+  }
+  /* Keep the list of the spec's pages short above the text. */
+  .doc-toc ul ul {
+    display: none;
   }
   .hero {
     padding-top: 2.5rem;

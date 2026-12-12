@@ -6,3 +6,6 @@ site/install.sh
 site/install.ps1
 site/annox-intro.html
 site/releases.html
+site/spec/
+site/neovim.html
+site/vscode.html

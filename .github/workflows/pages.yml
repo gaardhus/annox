@@ -13,6 +13,10 @@ on:
       - install.ps1
       # Release PRs update it, and the site's release notes are built from it.
       - CHANGELOG.md
+      # Published as pages of the site.
+      - spec/*.md
+      - editors/nvim/README.md
+      - editors/vscode/README.md
       - crates/annox-core/**
       - crates/annox-wasm/**
       - .github/workflows/pages.yml
@@ -42,6 +46,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-pack,just
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: just site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
