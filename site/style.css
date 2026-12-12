@@ -77,7 +77,8 @@ h2 {
 }
 .top nav {
   display: flex;
-  gap: 1.5rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
   font-size: 0.95rem;
 }
 .top nav a {
@@ -218,7 +219,8 @@ annox-demo {
 }
 .points p code,
 .use p code,
-.editor p code {
+.editor p code,
+.release li code {
   color: var(--ink);
   background: var(--paper);
   border: 1px solid var(--line);
@@ -411,6 +413,83 @@ annox-demo {
   display: block;
 }
 
+/* The release notes page, built from CHANGELOG.md by assets/releases/releases.py. */
+.releases {
+  padding-bottom: 2rem;
+}
+.release {
+  display: grid;
+  grid-template-columns: 11rem 1fr;
+  gap: 2.5rem;
+  padding: 2.5rem 0;
+  border-top: 1px solid var(--line);
+}
+.release > header {
+  align-self: start;
+  position: sticky;
+  top: 1.5rem;
+}
+.release h2 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.release h2 a {
+  text-decoration: none;
+}
+.release header p {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.release .links {
+  display: flex;
+  gap: 0.4rem;
+}
+.release .links a {
+  color: var(--ink);
+}
+.release h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* Breaking changes are marked with the highlighter, like the headline. */
+.release h3.breaking {
+  display: inline-block;
+  padding: 0 0.35em;
+  border-radius: 3px;
+  color: #1f2937;
+  background: var(--highlight);
+}
+.release ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+.release ul + h3 {
+  margin-top: 1.75rem;
+}
+.release li + li {
+  margin-top: 0.3rem;
+}
+.release li::marker {
+  color: var(--muted);
+}
+.scope {
+  font: 0.78em var(--mono);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.scope::before {
+  content: "(";
+}
+.scope::after {
+  content: ")";
+}
+
 footer {
   border-top: 1px solid var(--line);
   padding: 1.5rem 0 2.5rem;
@@ -427,11 +506,18 @@ footer p {
     grid-template-columns: 1fr;
     gap: 1.75rem;
   }
+  .release {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .release > header {
+    position: static;
+  }
   .hero {
     padding-top: 2.5rem;
   }
   .top nav {
-    gap: 1rem;
+    gap: 0.25rem 1rem;
   }
 }
 

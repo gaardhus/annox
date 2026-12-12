@@ -11,6 +11,8 @@ on:
       - assets/**
       - install.sh
       - install.ps1
+      # Release PRs update it, and the site's release notes are built from it.
+      - CHANGELOG.md
       - crates/annox-core/**
       - crates/annox-wasm/**
       - .github/workflows/pages.yml

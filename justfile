@@ -101,12 +101,14 @@ code-install:
 vscode: vsix code-install
 
 # Build the website in site/: annox-core as WebAssembly, the logos, the install scripts,
-# and the animated intro, with its font path pointed at site/fonts.
+# the animated intro, with its font path pointed at site/fonts, and the release notes
+# page from CHANGELOG.md.
 site:
     wasm-pack build crates/annox-wasm --target web --no-typescript --no-pack --out-dir ../../site/annox-demo/pkg
     mkdir -p site/assets && cp assets/*.svg assets/*.gif assets/*.png site/assets/
     cp install.sh install.ps1 site/
     sed 's|"../../site/fonts/|"fonts/|' assets/intro/annox-intro.html > site/annox-intro.html
+    python3 assets/releases/releases.py CHANGELOG.md site/releases.html
 
 # Render the site's PNG images from their SVG sources: the social card (og:image),
 # the iOS home screen icon, and a PNG favicon for browsers without SVG favicons.
