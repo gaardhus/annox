@@ -115,19 +115,26 @@ fn advice(v: &Value) -> String {
     let Some(hint) = v["hint"].as_str() else { return String::new() };
     let mut out = format!("{hint}\n");
     for change in v["changes"].as_array().into_iter().flatten() {
-        out.push_str(&format!("  {} → {}\n", quoted(str(&change["quote"])), quoted(str(&change["replacement"]))));
+        // Longer than other quotes, so that an agent reading this can pass
+        // most changes to `suggest` as they are.
+        let (quote, replacement) = (str(&change["quote"]), str(&change["replacement"]));
+        out.push_str(&format!("  {} → {}\n", quoted_up_to(quote, 100), quoted_up_to(replacement, 100)));
     }
     out
 }
 
 /// `text`, as one quoted line, cut short after a few words.
 fn quoted(text: &str) -> String {
-    const LONGEST: usize = 60;
+    quoted_up_to(text, 60)
+}
+
+/// `text`, as one quoted line of at most `longest` characters.
+fn quoted_up_to(text: &str, longest: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.chars().count() <= LONGEST {
+    if line.chars().count() <= longest {
         return format!("“{line}”");
     }
-    let cut: String = line.chars().take(LONGEST - 1).collect();
+    let cut: String = line.chars().take(longest - 1).collect();
     format!("“{}…”", cut.trim_end())
 }
 
