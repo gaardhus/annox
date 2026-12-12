@@ -17,6 +17,12 @@ env:
 
 jobs:
   hooks:
+    # The bot's release PR gets full CI on main before publication.
+    if: &run-ci >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.user.login != 'github-actions[bot]' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      github.head_ref != 'release' || github.base_ref != 'main'
     name: Hooks
     runs-on: ubuntu-latest
     steps:
@@ -25,10 +31,17 @@ jobs:
         with:
           components: rustfmt
       - uses: j178/prek-action@v3.0.0
+        env:
+          # Authenticate the StyLua installer's GitHub releases lookup.
+          GITHUB_TOKEN: ${{ github.token }}
 
   commits:
     name: Commit messages
-    if: github.event_name == 'pull_request'
+    if: >-
+      github.event_name == 'pull_request' && (
+      github.event.pull_request.user.login != 'github-actions[bot]' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      github.head_ref != 'release' || github.base_ref != 'main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -37,6 +50,7 @@ jobs:
       - uses: crate-ci/committed@v1.1.11
 
   clippy:
+    if: *run-ci
     name: Clippy
     runs-on: ubuntu-latest
     steps:
@@ -48,6 +62,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
   test:
+    if: *run-ci
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -62,6 +77,7 @@ jobs:
 
   # Runs install.ps1 against the latest release, in both Windows PowerShell and PowerShell 7.
   install-windows:
+    if: *run-ci
     name: install.ps1 (${{ matrix.shell }})
     runs-on: windows-latest
     strategy:
@@ -97,6 +113,7 @@ jobs:
           }
 
   nvim:
+    if: *run-ci
     name: Neovim ${{ matrix.neovim }}
     runs-on: ubuntu-latest
     strategy:
@@ -119,6 +136,7 @@ jobs:
         run: editors/nvim/tests/run.sh
 
   vscode:
+    if: *run-ci
     name: VS Code
     runs-on: ubuntu-latest
     defaults:
