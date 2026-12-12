@@ -54,6 +54,8 @@ Every command is in the command palette under **annox:**, and the common ones ar
 | Highlight                                                          | Highlight the selection: a comment with no body. Add a body later with the pencil on it.                                                                                                                                                                  |
 | Suggest Replacement                                                | Suggest a replacement for the selection, or an insertion at the cursor. The prompt is pre-filled with the current text. For a selection spanning lines, the replacement opens in an editor. Save it (Ctrl+S) to send it.                                 |
 | Toggle Suggestion Mode                                             | Turn suggestion mode on or off for the file (see below).                                                                                                                                                                                                  |
+| Toggle Suggestion View                                             | Switch the inline layout of suggestions under the cursor. |
+| Toggle Suggestion View in File                                     | Show all suggestions as blocks if any are interleaved, otherwise interleave them all. |
 | Toggle Overlay                                                     | Hide or show the annotation decorations and others' cursors in every editor. Comment threads stay, commands still act on hidden annotations, and a file in suggestion mode keeps showing its own.                                                         |
 | Reply / Show Thread                                                | Open the thread under the cursor.                                                                                                                                                                                                                         |
 | Edit                                                               | Edit the suggested text of a suggestion in an editor beside this one, where saving sends it, or the text of a comment in its thread.                                                                                                                     |
@@ -89,7 +91,10 @@ No keys are bound by default except Ctrl+Z in suggestion mode. To bind your own,
 
 **annox: Toggle Suggestion Mode**, or the pencil in the editor title bar, turns the file into suggestion mode, like "Suggesting" in online editors. You edit as usual, and once you stop typing for a moment, or save, your edits become suggestions and the file goes back to its original text. The file never contains suggested text, so saving is always safe.
 
-- Suggestions are drawn inline: deleted text struck through, inserted text after it in green.
+- Inline suggestions show deletions struck through and insertions in green. By default, when a suggestion keeps at least a quarter of the words (counting whichever version has more words), each change appears in place. Nearby changes separated by punctuation, spaces or one short word appear together. Heavier rewrites show all the old text followed by all the new text, with changed words tinted more strongly.
+- With `editor.wordWrap` enabled, insertions and labels use VS Code’s inlay hints so they wrap with the text. The theme sets their colors. Hover to read a shortened insertion, or set `editor.inlayHints.maximumLength` to `0` to show full hints across VS Code. If hints aren’t always on, insertions appear as `…` and end-of-line labels are hidden.
+- Annox reads the configured wrap setting. **Toggle Word Wrap** (Alt+Z or Option+Z) changes the current editor temporarily and leaves the insertion style unchanged. Markdown defaults to wrapping. To use green insertions in Markdown, set `"editor.wordWrap": "off"` inside the `"[markdown]"` section of settings.json.
+- **Toggle Suggestion View** switches the layout at the cursor. **Toggle Suggestion View in File** overrides individual choices for the file. Closing the document or changing `annox.suggestionView` clears these overrides.
 - Changes are widened to whole words: changing `pd` to `pl` suggests `pd` → `pl`, not `d` → `l`.
 - Typing next to a suggestion you made in this session extends it. Delete a word and type its replacement right there, and you get one suggestion.
 - To change text you've already suggested, use **Edit** on it. The inline green text can't hold the cursor.
@@ -110,8 +115,9 @@ When the workspace syncs through a hub, collaborators' cursors appear with their
 | `annox.author.name`       | `""`    | Your display name.                                                                                                                 |
 | `annox.presence`          | `true`  | Share your cursor with collaborators on a sync hub.                                                                                |
 | `annox.labels`            | `true`  | Show comment text and suggested replacements at the end of lines.                                                                 |
-| `annox.inlineSuggestions` | `false` | Always draw suggestions inline, not only in suggestion mode.                                                                       |
-| `annox.wordDiff`          | `true`  | Tint the words that changed within an inline suggestion, on both sides, diff-so-fancy style.                                       |
+| `annox.inlineSuggestions` | `true`  | Show suggestions inline by default. Set to `false` to show them inline only in suggestion mode. |
+| `annox.suggestionView`    | `"auto"` | Choose `"interleaved"`, `"blocks"`, or `"auto"`. Set a number from 0 to 1 in settings.json to change the fraction of words required for interleaving. At least one word must match even at 0. |
+| `annox.wordDiff`          | `true`  | Tint the words that changed on both sides of a suggestion shown as blocks.                                       |
 | `annox.unread` | `true` | Mark threads others changed since you last read them. Off, it forgets what you've read, so turning it back on starts with nothing unread. Restarts the server. |
 | `annox.markReadOnOpen` | `true` | Mark a thread read when you open it from the annox view, the sidebar, a list, or *Show Thread*. |
 | `annox.suggestionDelay`   | `750`   | In suggestion mode, the pause in milliseconds after which your edits become suggestions.                                          |

@@ -67,6 +67,16 @@
         "icon": "$(edit)"
       },
       {
+        "command": "annox.toggleSuggestionView",
+        "title": "Toggle Suggestion View",
+        "category": "annox"
+      },
+      {
+        "command": "annox.toggleSuggestionViewInFile",
+        "title": "Toggle Suggestion View in File",
+        "category": "annox"
+      },
+      {
         "command": "annox.toggleOverlay",
         "title": "Toggle Overlay",
         "category": "annox",
@@ -396,6 +406,14 @@
         },
         {
           "command": "annox.toggleSuggesting",
+          "when": "annox.inWorkspace"
+        },
+        {
+          "command": "annox.toggleSuggestionView",
+          "when": "annox.inWorkspace"
+        },
+        {
+          "command": "annox.toggleSuggestionViewInFile",
           "when": "annox.inWorkspace"
         },
         {
@@ -769,13 +787,21 @@
         },
         "annox.inlineSuggestions": {
           "type": "boolean",
-          "default": false,
+          "default": true,
           "description": "Always draw suggestions inline, as struck-through and inserted text, not only in suggestion mode."
+        },
+        "annox.suggestionView": {
+          "anyOf": [
+            { "type": "string", "enum": ["auto", "interleaved", "blocks"] },
+            { "type": "number", "minimum": 0, "maximum": 1 }
+          ],
+          "default": "auto",
+          "description": "Draw each change in place (interleaved) or all old text followed by all new text (blocks). Auto interleaves when at least a quarter of the words are kept. Set a number from 0 to 1 to choose the fraction."
         },
         "annox.wordDiff": {
           "type": "boolean",
           "default": true,
-          "description": "Tint the words that changed within a suggestion drawn inline, on both sides, diff-so-fancy style."
+          "description": "Tint the words that changed within a suggestion drawn as blocks, on both sides, diff-so-fancy style."
         },
         "annox.unread": {
           "type": "boolean",

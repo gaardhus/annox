@@ -24,6 +24,7 @@ export interface Api {
   store: Store;
   threads: Threads;
   suggesting: Suggesting;
+  decorations: Decorations;
   sidebar: Sidebar;
 }
 
@@ -52,6 +53,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     sidebar,
     ...actions.register(),
     suggesting.onDidChange((uri) => decorations.renderUri(uri)),
+    vscode.commands.registerCommand("annox.toggleSuggestionView", () => decorations.toggleSuggestionView(false)),
+    vscode.commands.registerCommand("annox.toggleSuggestionViewInFile", () => decorations.toggleSuggestionView(true)),
     vscode.commands.registerCommand("annox.toggleOverlay", () => {
       const shown = decorations.setShown();
       vscode.window.setStatusBarMessage(`annox: overlay ${shown ? "on" : "off"}`, 2000);
@@ -69,7 +72,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     }),
   );
   await annox.start();
-  return { annox, store, threads, suggesting, sidebar };
+  return { annox, store, threads, suggesting, decorations, sidebar };
 }
 
 /** Shares the cursor with collaborators on a sync hub (§7.8), at most every

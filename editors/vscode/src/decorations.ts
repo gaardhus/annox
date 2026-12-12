@@ -2,10 +2,11 @@
 // labels at the end of lines, others' cursors, and a notice about
 // annotations that could not be located.
 
+import { isDeepStrictEqual } from "node:util";
 import * as vscode from "vscode";
 import { type Store, approvalCount, firstLine, isConflicted, isOrphaned, isUnread, key, rangeOf, toRange } from "./store.ts";
 import type { AnnotationView } from "./types.ts";
-import { pieces, wordChanges } from "./worddiff.ts";
+import { pieces, suggestionDiff, type SuggestionView } from "./worddiff.ts";
 
 const color = (id: string) => new vscode.ThemeColor(id);
 
@@ -84,10 +85,13 @@ export class Decorations implements vscode.Disposable {
     }),
   };
   private readonly disposables: vscode.Disposable[] = [];
+  private readonly hints = new WeakMap<vscode.TextDocument, vscode.InlayHint[]>();
+  private readonly hintsChanged = new vscode.EventEmitter<void>();
   private readonly codeLensChanged = new vscode.EventEmitter<void>();
   /** Whether annotations and others' cursors are drawn. Documents in
    * suggestion mode draw theirs regardless. */
   private shown = true;
+  private readonly views = new Map<vscode.TextDocument, { view?: SuggestionView; flipped: Set<string> }>();
 
   constructor(
     private readonly store: Store,
@@ -101,8 +105,17 @@ export class Decorations implements vscode.Disposable {
       }),
       store.onDidChangePeers(() => this.renderAll()),
       vscode.window.onDidChangeVisibleTextEditors(() => this.renderAll()),
+      vscode.workspace.onDidCloseTextDocument((doc) => this.views.delete(doc)),
       vscode.workspace.onDidChangeConfiguration((e) => {
-        if (e.affectsConfiguration("annox")) this.renderAll();
+        if (e.affectsConfiguration("annox.suggestionView")) this.views.clear();
+        if (e.affectsConfiguration("annox") || e.affectsConfiguration("editor.wordWrap") || e.affectsConfiguration("editor.inlayHints.enabled")) {
+          this.renderAll();
+        }
+      }),
+      this.hintsChanged,
+      vscode.languages.registerInlayHintsProvider({ scheme: "file" }, {
+        onDidChangeInlayHints: this.hintsChanged.event,
+        provideInlayHints: (doc, range) => this.hints.get(doc)?.filter((hint) => range.contains(hint.position)),
       }),
       vscode.languages.registerCodeLensProvider(
         { scheme: "file" },
@@ -133,6 +146,44 @@ export class Decorations implements vscode.Disposable {
     }
   }
 
+  private diff(doc: vscode.TextDocument, range: vscode.Range, a: AnnotationView, config: vscode.WorkspaceConfiguration) {
+    const overrides = this.views.get(doc);
+    const view = overrides?.view ?? config.get<SuggestionView>("suggestionView", "auto");
+    return suggestionDiff(doc.getText(range), a.edit?.replacement ?? "", view, overrides?.flipped.has(a.id), config.get<boolean>("wordDiff", true));
+  }
+
+  toggleSuggestionView(all: boolean): void {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) return;
+    const doc = editor.document;
+    const config = vscode.workspace.getConfiguration("annox", doc.uri);
+    const hits = this.store.annotations(doc.uri).filter((a) => {
+      if (a.kind !== "suggestion" || !a.applicable || a.status !== "open" || a.deleted) return false;
+      const range = rangeOf(a);
+      return range && (all || doc.validateRange(range).contains(editor.selection.active));
+    });
+    if (!hits.length) {
+      void vscode.window.showInformationMessage(`annox: no applicable suggestion ${all ? "in this file" : "under the cursor"}`);
+      return;
+    }
+    const overrides = this.views.get(doc) ?? { flipped: new Set<string>() };
+    if (all) {
+      const any = hits.some((a) => this.diff(doc, doc.validateRange(rangeOf(a)!), a, config).interleaved);
+      overrides.view = any ? "blocks" : "interleaved";
+      overrides.flipped.clear();
+      vscode.window.setStatusBarMessage(`annox: suggestions in this file drawn ${any ? "as blocks" : "interleaved"}`, 2000);
+    } else {
+      for (const a of hits) {
+        if (!overrides.flipped.delete(a.id)) overrides.flipped.add(a.id);
+      }
+    }
+    this.views.set(doc, overrides);
+    this.renderUri(key(doc.uri));
+    if (!this.inline(key(doc.uri)) && !config.get<boolean>("inlineSuggestions", true)) {
+      void vscode.window.showInformationMessage("annox: enable suggestion mode or annox.inlineSuggestions to see inline suggestions.");
+    }
+  }
+
   private codeLenses(doc: vscode.TextDocument): vscode.CodeLens[] {
     if (!this.shown) return [];
     const orphans = this.store.annotations(doc.uri).filter((a) => a.status === "open" && isOrphaned(a)).length;
@@ -145,9 +196,14 @@ export class Decorations implements vscode.Disposable {
     const doc = editor.document;
     const uri = key(doc.uri);
     const config = vscode.workspace.getConfiguration("annox", doc.uri);
+    // Decorations attached with `after` take up space outside the editor's
+    // wrap calculation. Native inlay hints participate in line layout.
+    const settings = vscode.workspace.getConfiguration("editor", doc);
+    const wrap = settings.get<string>("wordWrap", "off") !== "off";
+    const useHints = wrap && settings.get<string>("inlayHints.enabled", "on") === "on";
+    const hints: vscode.InlayHint[] = [];
     const labels = config.get<boolean>("labels", true);
-    const inline = this.inline(uri) || config.get<boolean>("inlineSuggestions", false);
-    const wordDiff = config.get<boolean>("wordDiff", true);
+    const inline = this.inline(uri) || config.get<boolean>("inlineSuggestions", true);
     const ranges: Record<keyof typeof this.types, vscode.DecorationOptions[]> = {
       comment: [],
       highlight: [],
@@ -182,19 +238,33 @@ export class Decorations implements vscode.Disposable {
       const range = doc.validateRange(r);
       let label = a.kind === "suggestion" ? `→ ${a.edit?.replacement ?? ""}` : (firstLine(a.body) ?? a.label);
       if (a.kind === "suggestion" && a.applicable && inline) {
-        // Deleted text struck through, followed by the inserted text, with
-        // the words that changed tinted more strongly on both sides.
-        if (!range.isEmpty) ranges.deletion.push({ range });
-        const replacement = (a.edit?.replacement ?? "").replace(/\r\n/g, "\n");
-        const words = wordDiff ? wordChanges(doc.getText(range), replacement) : { deleted: [], inserted: [] };
+        const { edits, words } = this.diff(doc, range, a, config);
         const start = doc.offsetAt(range.start);
+        for (const edit of edits) {
+          const end = doc.positionAt(start + edit.end);
+          if (edit.start !== edit.end) ranges.deletion.push({ range: new vscode.Range(doc.positionAt(start + edit.start), end) });
+          if (wrap && edit.text) {
+            if (useHints) {
+              const hint = new vscode.InlayHint(end, edit.text.replace(/\r?\n/g, "↵"));
+              hint.tooltip = edit.text;
+              hints.push(hint);
+            } else {
+              ranges.insertion.push({
+                range: new vscode.Range(end, end),
+                renderOptions: { after: { contentText: "…" } },
+                hoverMessage: edit.text,
+              });
+            }
+            continue;
+          }
+          for (const piece of pieces(edit.text, words.inserted)) {
+            const after: vscode.ThemableDecorationAttachmentRenderOptions = { contentText: piece.text.replace(/\r?\n/g, "↵") };
+            if (piece.changed) after.backgroundColor = color("diffEditor.insertedTextBackground");
+            ranges.insertion.push({ range: new vscode.Range(end, end), renderOptions: { after } });
+          }
+        }
         for (const [i, j] of words.deleted) {
           ranges.wordDeletion.push({ range: new vscode.Range(doc.positionAt(start + i), doc.positionAt(start + j)) });
-        }
-        for (const piece of pieces(replacement, words.inserted)) {
-          const after: vscode.ThemableDecorationAttachmentRenderOptions = { contentText: piece.text.replace(/\n/g, "↵") };
-          if (piece.changed) after.backgroundColor = color("diffEditor.insertedTextBackground");
-          ranges.insertion.push({ range: new vscode.Range(range.end, range.end), renderOptions: { after } });
         }
         label = firstLine(a.body);
         if (isConflicted(a)) ranges.conflict.push({ range });
@@ -216,10 +286,26 @@ export class Decorations implements vscode.Disposable {
     }
     for (const [line, texts] of labelled) {
       const end = doc.lineAt(line).range.end;
+      if (wrap) {
+        if (useHints) {
+          const hint = new vscode.InlayHint(end, texts.join(" · ").replace(/\r?\n/g, "↵"));
+          hint.paddingLeft = true;
+          hint.tooltip = texts.join("\n");
+          hints.push(hint);
+        }
+        continue;
+      }
       ranges.label.push({
         range: new vscode.Range(end, end),
         renderOptions: { after: { contentText: truncate(texts.join(" · "), 120) } },
       });
+    }
+    // Peer cursor movement also repaints decorations. Avoid invalidating
+    // every editor's hints when the actual suggestions haven't changed.
+    if (!isDeepStrictEqual(hints, this.hints.get(doc) ?? [])) {
+      if (hints.length) this.hints.set(doc, hints);
+      else this.hints.delete(doc);
+      this.hintsChanged.fire();
     }
     for (const peer of this.shown ? this.store.peers : []) {
       if (!peer.textDocument || !peer.range || key(peer.textDocument.uri) !== uri) continue;

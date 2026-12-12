@@ -7,70 +7,90 @@ import { diffArrays } from "diff";
 /** A range `[start, end)` of a string. */
 export type Span = [number, number];
 
-/** Letters, digits, underscore, and anything outside ASCII. */
-function isWord(code: number): boolean {
-  return code >= 0x80 || (code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a) || code === 0x5f;
-}
+export type SuggestionView = "auto" | "interleaved" | "blocks" | number;
+type Edit = { start: number; end: number; text: string };
+type Words = { deleted: Span[]; inserted: Span[] };
 
 function isSpace(code: number): boolean {
   return code === 0x20 || code === 0x09;
 }
 
-/** `s` split into words, runs of spaces and tabs, and single other characters. */
-function tokens(s: string): Span[] {
-  const out: Span[] = [];
-  let i = 0;
-  while (i < s.length) {
-    const first = s.charCodeAt(i);
-    const same = isWord(first) ? isWord : isSpace(first) ? isSpace : () => false;
-    let j = i + 1;
-    while (j < s.length && same(s.charCodeAt(j))) j++;
-    out.push([i, j]);
-    i = j;
-  }
-  return out;
+// Keep non-ASCII characters together with their word, as in suggestion mode.
+// Treat CRLF as one token so an edit never lands between the two characters.
+function tokens(s: string): string[] {
+  return s.match(/[\w\x80-\uffff]+|[ \t]+|\r\n|[\s\S]/g) ?? [];
 }
 
-/**
- * The words that differ between `old` and `new`, as spans of each. None when
- * either is empty, or when the two share no word, as then everything changed.
- * Changes only spaces apart are joined.
- */
-export function wordChanges(old: string, next: string): { deleted: Span[]; inserted: Span[] } {
-  const none = { deleted: [], inserted: [] };
-  if (old === "" || next === "") return none;
-  const ta = tokens(old);
-  const tb = tokens(next);
-  const deleted: Span[] = [];
-  const inserted: Span[] = [];
-  let shared = false;
-  let ia = 0;
-  let ib = 0;
-  const add = (out: Span[], s: string, span: Span) => {
-    const last = out[out.length - 1];
-    if (last && /^[ \t]*$/.test(s.slice(last[1], span[0]))) last[1] = span[1];
-    else out.push([...span]);
-  };
-  const parts = diffArrays(
-    ta.map(([i, j]) => old.slice(i, j)),
-    tb.map(([i, j]) => next.slice(i, j)),
-  );
-  for (const part of parts) {
-    const n = part.count ?? part.value.length;
-    if (part.removed) {
-      for (let k = 0; k < n; k++) add(deleted, old, ta[ia + k]);
-      ia += n;
-    } else if (part.added) {
-      for (let k = 0; k < n; k++) add(inserted, next, tb[ib + k]);
-      ib += n;
-    } else {
-      for (let k = 0; k < n; k++) shared ||= isWord(old.charCodeAt(ta[ia + k][0]));
-      ia += n;
-      ib += n;
-    }
+function isWord(token: string): boolean {
+  return /^[\w\x80-\uffff]/.test(token);
+}
+
+/** Join nearby changes across punctuation, spaces or one short word. */
+function shortGap(gap: string): boolean {
+  if (/[\r\n]/.test(gap)) return false;
+  const words = tokens(gap).filter(isWord);
+  return words.length === 0 || (words.length === 1 && Buffer.byteLength(words[0]) <= 3);
+}
+
+/** Compute the layout and any stronger block tints from a single token diff.
+ * Edit offsets refer to the document text, including its original line endings. */
+export function suggestionDiff(old: string, replacement: string, view: SuggestionView, flipped = false, tint = true) {
+  const next = replacement.replace(/\r?\n/g, old.includes("\r\n") ? "\r\n" : "\n");
+  const block: Edit = { start: 0, end: old.length, text: next };
+  const words: Words = { deleted: [], inserted: [] };
+  const forced = view === "blocks" || view === "interleaved";
+  const forcedInline = (view === "interleaved") !== flipped;
+  if (!old || !next || (forced && !forcedInline && !tint)) {
+    return { interleaved: forced ? forcedInline : flipped, edits: [block], words };
   }
-  if (!shared) return none;
-  return { deleted: trim(old, deleted), inserted: trim(next, inserted) };
+
+  const a = tokens(old);
+  const b = tokens(next);
+  const parts = diffArrays(a, b);
+  let shared = 0;
+  for (const part of parts) {
+    if (!part.added && !part.removed) shared += part.value.filter(isWord).length;
+  }
+  const threshold = typeof view === "number" ? view : 0.25;
+  const readable = shared > 0 && shared >= threshold * Math.max(a.filter(isWord).length, b.filter(isWord).length);
+  const interleaved = forced ? forcedInline : readable !== flipped;
+  if (!interleaved && (!tint || !shared)) return { interleaved, edits: [block], words };
+
+  const edits: Edit[] = [];
+  let i = 0;
+  let j = 0;
+  for (const part of parts) {
+    const text = part.value.join("");
+    const end = i + (part.added ? 0 : text.length);
+    const nextEnd = j + (part.removed ? 0 : text.length);
+    if (part.added || part.removed) {
+      if (interleaved) {
+        const last = edits.at(-1);
+        const gap = last ? old.slice(last.end, i) : "";
+        if (last && shortGap(gap)) {
+          last.end = end;
+          last.text += gap + next.slice(j, nextEnd);
+        } else {
+          edits.push({ start: i, end, text: next.slice(j, nextEnd) });
+        }
+      } else {
+        const spans = part.removed ? words.deleted : words.inserted;
+        const [start, stop, source] = part.removed ? [i, end, old] : [j, nextEnd, next];
+        const last = spans.at(-1);
+        if (last && /^[ \t]*$/.test(source.slice(last[1], start))) last[1] = stop;
+        else spans.push([start, stop]);
+      }
+    }
+    i = end;
+    j = nextEnd;
+  }
+  words.deleted = trim(old, words.deleted);
+  words.inserted = trim(next, words.inserted);
+  return { interleaved, edits: interleaved ? edits : [block], words };
+}
+
+export function wordChanges(old: string, next: string): Words {
+  return suggestionDiff(old, next, "blocks").words;
 }
 
 /** `spans` without spaces at their ends: which of two equal spaces counts as

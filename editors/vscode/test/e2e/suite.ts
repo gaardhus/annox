@@ -191,6 +191,56 @@ export async function run(): Promise<void> {
     await wait("one undo reverts both", () => doc.getText() === before);
   });
 
+  step("toggle inline changes at the cursor and in the file", async () => {
+    const s = await exec("annox.suggest", { range: range(1, "prove that the bound"), replacement: "show that the limit" });
+    await wait("applicable", () => get(s.id)?.applicable);
+    const config = vscode.workspace.getConfiguration("annox", doc.uri);
+    const inserted = () => {
+      const out: [number, string][] = [];
+      api.decorations.render({
+        document: doc,
+        setDecorations(_type: vscode.TextEditorDecorationType, options: vscode.DecorationOptions[]) {
+          for (const option of options) {
+            const text = option.renderOptions?.after?.contentText;
+            if (text && option.range.end.line === 1 && option.range.end.character < line(1).length) out.push([option.range.end.character, text]);
+          }
+        },
+      } as vscode.TextEditor);
+      return out;
+    };
+    const changes = [[range(1, "prove").end.character, "show"], [range(1, "bound").end.character, "limit"]];
+    const pos = new vscode.Position(1, range(1, "that").start.character);
+    editor.selection = new vscode.Selection(pos, pos);
+    assert.deepEqual(inserted(), changes);
+    await exec("annox.toggleSuggestionView");
+    assert.equal(inserted().map(([, text]) => text).join(""), "show that the limit");
+    await exec("annox.toggleSuggestionViewInFile");
+    assert.deepEqual(inserted(), changes);
+    await exec("annox.toggleSuggestionViewInFile");
+    assert.equal(inserted().length, 3);
+    await config.update("suggestionView", 0.5, vscode.ConfigurationTarget.Workspace);
+    await wait("view reset", () => inserted().length === 2);
+    await config.update("suggestionView", undefined, vscode.ConfigurationTarget.Workspace);
+    const settings = vscode.workspace.getConfiguration("editor", doc);
+    await settings.update("wordWrap", "on", vscode.ConfigurationTarget.Workspace);
+    const lineRange = doc.lineAt(1).range;
+    const hints = () => exec<vscode.InlayHint[]>("vscode.executeInlayHintProvider", doc.uri, lineRange);
+    await wait("insertions participate in wrapping", async () => {
+      const labels = (await hints()).map((hint) => hint.label);
+      return labels.includes("show") && labels.includes("limit");
+    });
+    assert.deepEqual(inserted(), [], "no duplicate attachments outside the wrapped line");
+    await settings.update("inlayHints.enabled", "off", vscode.ConfigurationTarget.Workspace);
+    assert.deepEqual(inserted().map(([, text]) => text), ["…", "…"]);
+    await settings.update("inlayHints.enabled", undefined, vscode.ConfigurationTarget.Workspace);
+    await settings.update("wordWrap", undefined, vscode.ConfigurationTarget.Workspace);
+    await wait("restore inline attachments", () => inserted().length === 2);
+    await config.update("inlineSuggestions", false, vscode.ConfigurationTarget.Workspace);
+    await wait("inline suggestions disabled", () => inserted().length === 0);
+    await config.update("inlineSuggestions", undefined, vscode.ConfigurationTarget.Workspace);
+    await exec("annox.rejectSuggestion", { annotation: s.id });
+  });
+
   step("reject, and reject in the selection", async () => {
     await focus();
     const a = await exec("annox.suggest", { range: range(3, "conclude"), replacement: "end" });
