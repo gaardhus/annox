@@ -972,3 +972,35 @@ fn prints_what_writes_did_as_text() {
     assert_eq!(text(d, &["react", &tight, "👍"]), format!("{tight} already has your 👍\n"));
     assert_eq!(text(d, &["read", "--all"]), "Marked 1 thread read\n");
 }
+
+#[test]
+fn suggestions_that_bundle_changes_get_a_hint() {
+    let dir = setup("The migration is expected to take roughly about two weeks of work, most of it spent on converting the existing pages.\n");
+    let focused = annox(dir.path(), &["suggest", "paper.md", "--quote", "roughly about", "--replace", "about"]);
+    assert!(focused.get("hint").is_none(), "{focused}");
+
+    let quote =
+        "is expected to take roughly about two weeks of work, most of it spent on converting the existing pages";
+    let replace = "should take about two weeks of work, most of it spent on converting pages";
+    let bundled = annox(dir.path(), &["suggest", "paper.md", "--quote", quote, "--replace", replace]);
+    assert!(bundled["hint"].as_str().unwrap().contains("2 separate changes"), "{bundled}");
+    assert_eq!(bundled["changes"][0]["quote"], "is expected to take roughly");
+    assert_eq!(bundled["changes"][1]["quote"], "converting the existing");
+    let printed = text(dir.path(), &["suggest", "paper.md", "--quote", quote, "--replace", replace]);
+    assert!(printed.contains("\n  “is expected to take roughly” → “should take”\n"), "{printed}");
+
+    // Following the hint: retarget to the first change; no hint then.
+    let first = &bundled["changes"][0];
+    let moved = annox(
+        dir.path(),
+        &[
+            "retarget",
+            &id(&bundled),
+            "--quote",
+            first["quote"].as_str().unwrap(),
+            "--replace",
+            first["replacement"].as_str().unwrap(),
+        ],
+    );
+    assert!(moved.get("hint").is_none(), "{moved}");
+}

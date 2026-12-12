@@ -14,8 +14,10 @@ const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS: &str = "Annotations (comments and suggested edits) on files in an annox workspace. \
 Target text by quoting it exactly; if a quote occurs more than once, quote more of it or pass `occurrence`. \
 To propose changes to someone's prose, prefer `suggest` over editing the file, so they can review each change. \
-Make one suggestion per change, quoting only the words that change, so they can accept some and reject others; \
-suggest a whole sentence or paragraph only when rewriting most of it. \
+Make one suggestion per change, quoting only the words that change, so they can accept some and reject others. \
+Revising a paragraph, even when asked to rewrite or tighten it, means one suggestion per change in it, not one for the paragraph; \
+group changes only when one makes no sense without the other. \
+When `suggest` returns a `hint`, the suggestion bundles separate changes: follow it. \
 Read review comments with `list_annotations`, and answer with `reply`, `suggest`, and `set_status`. \
 To pick up what others changed since your last session, list with `unread`, and `mark_read` each thread you dealt with. \
 Bodies are Markdown: write ≈ or \"about\" rather than `~`, since two single tildes strike through the text between them.";
@@ -25,6 +27,7 @@ If an `annox` skill is available, load it before handling the first thread. \
 Threads that others changed and that are addressed to you arrive as <channel source=\"annox\" annotation_id=\"…\" path=\"…\">, \
 with the thread as list_annotations prints it. They're from the people reviewing the files: act on each one as they ask. \
 Answer with `reply`; propose changes to their prose with `suggest`, not by editing the file; then `mark_read` the thread. \
+A thread that quotes a whole paragraph and asks you to revise it still gets one suggestion per change, not one for the paragraph. \
 If a thread needs nothing from you, just `mark_read` it.";
 
 pub struct Config {
@@ -152,7 +155,10 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "suggest",
         command: "suggest",
-        description: "Suggest replacing a passage of a file. The file is not changed until someone accepts the suggestion.",
+        description: "Suggest replacing a passage of a file. The file is not changed until someone accepts the suggestion. \
+            It's accepted or rejected as a whole, so quote only the words that change, and make a separate suggestion for each \
+            change the user might want without the others: to revise a paragraph, suggest each change in it, not the paragraph. \
+            If the result has a `hint`, the suggestion bundles separate changes, listed in `changes`: follow the hint.",
         positional: &["file"],
         params: &[
             FILE,

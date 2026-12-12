@@ -19,6 +19,7 @@ const DEFAULT_MENTION = "@pi";
 const INSTRUCTIONS = `A thread addressed to you in annox changed. It's from someone reviewing the file: act on it as they ask. \
 If the annox skill is available and you haven't loaded it, load it first. \
 Answer with \`annox reply\`; propose changes to their prose with \`annox suggest\`, not by editing the file; \
+make one suggestion per change, not one for a whole paragraph, even when asked to revise the paragraph; \
 then mark the thread read with \`annox read ID\`. If the thread needs nothing from you, just mark it read. \
 The thread, as \`annox list\` prints it:`;
 

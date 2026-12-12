@@ -23,6 +23,7 @@ mod blame;
 mod commit;
 mod config;
 mod report;
+mod split;
 mod watch;
 
 use args::Cli;
@@ -349,7 +350,17 @@ fn create(
     };
     let index = read_index(&ws);
     let event = ops::create_annotation(&ws, &index, &rel, &text, &new, &author(who, &ws)?)?;
-    Ok(json!({ "id": event.id, "path": rel, "line": line_of(&text, start) }))
+    let out = json!({ "id": event.id, "path": rel, "line": line_of(&text, start) });
+    Ok(with_advice(out, &text.slice(start, end), replacement.as_deref()))
+}
+
+/// `out`, with a suggestion's advice on splitting it (`hint` and `changes`),
+/// if it has any.
+fn with_advice(mut out: Value, quote: &str, replacement: Option<&str>) -> Value {
+    if let Some(Value::Object(advice)) = replacement.and_then(|r| split::advice(quote, r)) {
+        out.as_object_mut().expect("an object").extend(advice);
+    }
+    out
 }
 
 fn list(
@@ -638,15 +649,16 @@ fn move_target(id: &str, at: &MoveTo, replace: Option<&str>, who: &Author, cwd: 
         }
     };
     let mut fields = Map::from_iter([("target".into(), json!(anchor::create(&text, start, end, &path)))]);
-    let event = if let Some(replace) = replace {
-        let replacement = annox_core::text::normalize(replace);
+    let replacement = replace.map(annox_core::text::normalize);
+    let event = if let Some(replacement) = &replacement {
         fields.insert("edit".into(), json!({ "replacement": replacement }));
         "retarget"
     } else {
         "reanchor"
     };
     ops::append_event(&ws, &index, id, event, fields, &author(who, &ws)?)?;
-    Ok(json!({ "id": id, "path": path, "line": line_of(&text, start) }))
+    let out = json!({ "id": id, "path": path, "line": line_of(&text, start) });
+    Ok(with_advice(out, &text.slice(start, end), replacement.as_deref()))
 }
 
 /// Reverts an accepted suggestion (§4.3.4): suggests putting its original

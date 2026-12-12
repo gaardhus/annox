@@ -63,7 +63,7 @@ pub fn of(command: &Command) -> Render {
         }),
         Command::Accept { .. } => Box::new(accepted),
         Command::Retarget { .. } | Command::Reattach { .. } => {
-            Box::new(|v| format!("Moved {} to {}\n", id(v), place(v)))
+            Box::new(|v| format!("Moved {} to {}\n{}", id(v), place(v), advice(v)))
         }
         Command::Delete { .. } => Box::new(|v| done("Deleted", v)),
         Command::Restore { .. } => Box::new(|v| done("Restored", v)),
@@ -107,7 +107,17 @@ fn done(verb: &str, v: &Value) -> String {
 
 /// What `comment`, `highlight` and `suggest` print.
 fn created(verb: &str, v: &Value) -> String {
-    format!("{verb} {}  {}\n", place(v), id(v))
+    format!("{verb} {}  {}\n{}", place(v), id(v), advice(v))
+}
+
+/// A suggestion's advice on splitting it, and the changes to split it into.
+fn advice(v: &Value) -> String {
+    let Some(hint) = v["hint"].as_str() else { return String::new() };
+    let mut out = format!("{hint}\n");
+    for change in v["changes"].as_array().into_iter().flatten() {
+        out.push_str(&format!("  {} → {}\n", quoted(str(&change["quote"])), quoted(str(&change["replacement"]))));
+    }
+    out
 }
 
 /// `text`, as one quoted line, cut short after a few words.
