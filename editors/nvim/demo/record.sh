@@ -35,7 +35,7 @@ export ANNOX_AUTHOR=mailto:ada@example.org ANNOX_AUTHOR_NAME=Ada
 
 # asciicast v2, which agg reads before 1.5 too. The recording terminal doesn't
 # answer Neovim's startup queries, so skip them (else E1568 shows).
-NVIM_NOTTYFAST=1 asciinema rec --headless -q -f asciicast-v2 --window-size 112x16 \
+NVIM_NOTTYFAST=1 asciinema rec --headless -q -f asciicast-v2 --window-size 112x18 \
   -c "nvim -u '$here/demo.lua' essay.md" "$tmp/demo.cast"
 # The theme is Neovim's default colors, so agg's padding matches the editor
 # background. The font size makes the GIF about twice the 972px the README
