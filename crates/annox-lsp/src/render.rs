@@ -69,6 +69,7 @@ pub fn of(command: &Command) -> Render {
         Command::Restore { .. } => Box::new(|v| done("Restored", v)),
         Command::React { .. } => Box::new(reacted),
         Command::Tag { .. } => Box::new(tagged),
+        Command::Link { .. } => Box::new(linked),
         Command::Tags { .. } => Box::new(tags),
         Command::Read { .. } => Box::new(|v| {
             let n = v["annotations"].as_array().map_or(0, Vec::len) as u64;
@@ -200,6 +201,10 @@ fn thread(t: &Value, width: usize) -> String {
     }
     if let Some(reverts) = t["reverts"].as_str() {
         flags.push(paint(style::MUTED, format!("reverts {reverts}")));
+    }
+    if let Some(linked) = t["linked"].as_array().filter(|l| !l.is_empty()) {
+        let ids: Vec<&str> = linked.iter().filter_map(Value::as_str).collect();
+        flags.push(paint(style::MUTED, format!("linked to {}", ids.join(", "))));
     }
     if !flags.is_empty() {
         head.push(flags.join(&separator()));
@@ -405,6 +410,17 @@ fn tagged(v: &Value) -> String {
         out.push_str(&format!("{} {what} {}\n", id(v), names.join(", ")));
     }
     out
+}
+
+/// What `link` prints.
+fn linked(v: &Value) -> String {
+    let target = paint(style::MUTED, str(&v["target"]));
+    match (v["removed"] == json!(true), v["changed"] == json!(true)) {
+        (false, true) => format!("Linked {} to {target}\n", id(v)),
+        (true, true) => format!("Unlinked {} from {target}\n", id(v)),
+        (false, false) => format!("{} is already linked to {target}\n", id(v)),
+        (true, false) => format!("{} isn't linked to {target}\n", id(v)),
+    }
 }
 
 /// What `tags` prints: each declared tag with its description and how many
@@ -774,6 +790,14 @@ fn action(event: &Value) -> String {
                 format!("untagged {tag}")
             } else {
                 format!("tagged {tag}")
+            }
+        }
+        ("link", _) => {
+            let target = event["target"].as_str().unwrap_or_default();
+            if event["removed"] == json!(true) {
+                format!("unlinked {target}")
+            } else {
+                format!("linked {target}")
             }
         }
         (kind, _) => kind.into(),

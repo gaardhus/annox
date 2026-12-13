@@ -19,7 +19,7 @@ Revising a paragraph, even when asked to rewrite or tighten it, means one sugges
 group changes only when one makes no sense without the other. \
 When `suggest` returns a `hint`, the suggestion bundles separate changes: follow it. \
 Read review comments with `list_annotations`, and answer with `reply`, `suggest`, and `set_status`. \
-To group related threads, `tag` them with a tag from `list_tags`. \
+To relate threads, `link` two of them, or `tag` several with a tag from `list_tags`. \
 Tags must be declared: if none fits, ask the user before calling `declare_tag`. \
 To pick up what others changed since your last session, list with `unread`, and `mark_read` each thread you dealt with. \
 Bodies are Markdown: write ≈ or \"about\" rather than `~`, since two single tildes strike through the text between them.";
@@ -78,6 +78,12 @@ const OCCURRENCE: (&str, &str, bool, &str) = (
 );
 const TAGS: (&str, &str, bool, &str) =
     ("tags", "string", false, "Tags, comma-separated. Each must be declared: see list_tags.");
+const LINKS: (&str, &str, bool, &str) = (
+    "links",
+    "string",
+    false,
+    "Comma-separated thread ids. To link a new shared thread to a local draft, call link after creation.",
+);
 const LOCAL: (&str, &str, bool, &str) =
     ("local", "boolean", false, "Keep the annotation private to this machine, as a draft.");
 
@@ -103,6 +109,7 @@ const TOOLS: &[Tool] = &[
             OCCURRENCE,
             ("lines", "string", false, "Only annotations on these lines of `file` (required), closed ones included as with `quote`: `N`, `N,M`, or `N,` for N to the end."),
             ("tag", "string", false, "Only annotations with these tags, comma-separated: all of them."),
+            ("linked", "string", false, "Only threads linked to this annotation id, in either direction."),
         ],
         read_only: true,
     },
@@ -146,7 +153,7 @@ const TOOLS: &[Tool] = &[
         command: "comment",
         description: "Comment on a passage of a file.",
         positional: &["file"],
-        params: &[FILE, QUOTE, ("body", "string", true, "The comment, in Markdown."), OCCURRENCE, TAGS, LOCAL],
+        params: &[FILE, QUOTE, ("body", "string", true, "The comment, in Markdown."), OCCURRENCE, TAGS, LINKS, LOCAL],
         read_only: false,
     },
     Tool {
@@ -154,7 +161,7 @@ const TOOLS: &[Tool] = &[
         command: "highlight",
         description: "Highlight a passage of a file: a comment with no body.",
         positional: &["file"],
-        params: &[FILE, QUOTE, OCCURRENCE, TAGS, LOCAL],
+        params: &[FILE, QUOTE, OCCURRENCE, TAGS, LINKS, LOCAL],
         read_only: false,
     },
     Tool {
@@ -172,6 +179,7 @@ const TOOLS: &[Tool] = &[
             ("body", "string", false, "Why, in Markdown."),
             OCCURRENCE,
             TAGS,
+            LINKS,
             LOCAL,
         ],
         read_only: false,
@@ -275,6 +283,18 @@ const TOOLS: &[Tool] = &[
         read_only: false,
     },
     Tool {
+        name: "link",
+        command: "link",
+        description: "Link two comments or suggestions as related, for example because they discuss the same idea in two places, or unlink them. A link shows on both threads as `linked`. A link between a shared thread and a draft stays on the draft.",
+        positional: &["id", "target"],
+        params: &[
+            ID,
+            ("target", "string", true, "Id of the comment or suggestion to link it to."),
+            ("remove", "boolean", false, "Unlink them instead."),
+        ],
+        read_only: false,
+    },
+    Tool {
         name: "list_tags",
         command: "tags",
         description: "List the tags declared for the workspace, with their descriptions and how many threads have each, and tags in use that aren't declared.",
@@ -318,6 +338,7 @@ fn option_name<'a>(tool: &Tool, param: &'a str) -> &'a str {
         (_, "replacement") => "replace",
         (_, "not_author") => "not-author",
         (_, "tags") => "tag",
+        (_, "links") => "link",
         (_, other) => other,
     }
 }

@@ -244,7 +244,7 @@ fn channel_pushes_threads_addressed_to_the_agent() {
 }
 
 #[test]
-fn tags() {
+fn tags_and_links() {
     let (_dir, config) = setup();
     let created = exchange(
         &config,
@@ -259,12 +259,18 @@ fn tags() {
     assert_eq!(created[0]["result"]["isError"], true, "undeclared: {}", created[0]);
     assert!(created[0]["result"]["content"][0]["text"].as_str().unwrap().contains("--declare proof"));
     assert_eq!(output(&created[2])["declared"]["proof"]["description"], "Check the argument");
-    let b = output(&created[4])["id"].clone();
+    let (a, b) = (output(&created[3])["id"].clone(), output(&created[4])["id"].clone());
 
     let responses = exchange(
         &config,
-        &[call(1, "tag", json!({ "id": b, "tags": "proof" })), call(2, "list_annotations", json!({ "tag": "proof" }))],
+        &[
+            call(1, "link", json!({ "id": b, "target": a })),
+            call(2, "tag", json!({ "id": b, "tags": "proof" })),
+            call(3, "list_annotations", json!({ "tag": "proof", "linked": a })),
+        ],
     );
-    assert_eq!(output(&responses[0])["changed"], json!(["proof"]));
-    assert_eq!(output(&responses[1]).as_array().unwrap().len(), 2);
+    assert_eq!(output(&responses[0])["changed"], true);
+    let listed = output(&responses[2]);
+    assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
+    assert_eq!((&listed[0]["id"], &listed[0]["linked"]), (&b, &json!([a])));
 }

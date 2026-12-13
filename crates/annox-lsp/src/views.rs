@@ -67,6 +67,8 @@ fn reply_view(a: &Analysis, state: &Value) -> Value {
 
 fn item_view(a: &Analysis, item: &Item, lines: &LineIndex, include_deleted: bool) -> Value {
     let mut view = base_view(a, &item.state);
+    let linked_from = a.index.linked_from().get(&item.id);
+    view.insert("linkedFrom".into(), json!(linked_from.into_iter().flatten().collect::<Vec<_>>()));
     let state = match item.resolution.state {
         State::Exact => "exact",
         State::Relocated => "relocated",

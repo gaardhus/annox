@@ -78,7 +78,7 @@ Compact mode changes only the message. Show the author and a one-line preview of
 
 Hovering over an annotated range returns the thread as Markdown: the root's author, time, and body, then each reply, each with its reactions (§2.5.7). For suggestions, the proposed change comes first, with who approved it (§4.4.2). Where ranges overlap, every thread at the position is returned. Like diagnostics, hover covers only open annotations: resolved threads and closed suggestions are not shown. An orphaned annotation with a suggested location (§3.7.4) is shown when hovering over that location, marked as orphaned.
 
-The server SHOULD show the tags and number of visible replies when present. A suggestion preview SHOULD use a fenced Markdown diff of the original quote and proposed replacement. For stale suggestions with a resolved range, the server SHOULD also show the current text separately.
+The server SHOULD show the tags, the number of linked threads and the number of visible replies when present. A suggestion preview SHOULD use a fenced Markdown diff of the original quote and proposed replacement. For stale suggestions with a resolved range, the server SHOULD also show the current text separately.
 
 ### 6.5.3 Code actions and commands
 
@@ -124,6 +124,8 @@ The server advertises `workspaceSymbolProvider` and answers `workspace/symbol` w
   "body": null,
   "editedBy": null,
   "tags": [],
+  "links": [],
+  "linkedFrom": [],
   "status": "open",
   "edit": { "replacement": "we show that" },
   "retargetedBy": null,
@@ -150,6 +152,7 @@ The server advertises `workspaceSymbolProvider` and answers `workspace/symbol` w
 - `applicable` is present only for open suggestions (§4.2).
 - `local` is true for local-only annotations (§5.11).
 - `unread` is true if the annotation has events the session's author hasn't read (§5.13). It covers only the annotation itself: a thread is unread if its root or any reply is.
+- `linkedFrom` lists the comments and suggestions, other than deleted ones, whose `links` contain this one (§2.5.8), sorted, so that a client can show a link on both threads without reading the whole workspace. `annox/related` returns the threads themselves.
 - `ownReactions` lists the reactions of the session's author (§2.5.7), so a client can show which are theirs and offer to remove them without knowing the identity the server writes as.
 - `replies` holds the thread's reply AnnotationViews, in the order of §2.5.5. Replies have no `resolution`.
 - `conflicts` maps each conflicted field to a list of **ConflictEntry** objects (the competing events, with their values), instead of the bare event ids used in §2.5.6, so the client can show them:
@@ -173,9 +176,9 @@ Every request that changes something writes the corresponding events (§2.4), th
 |---|---|---|
 | `annox/annotations` | `{ textDocument, includeClosed?: boolean, includeDeleted?: boolean }` | Returns `{ annotations: AnnotationView[], document: DocumentInfo }`. It changes nothing. |
 | `annox/annotationsAt` | `{ textDocument, range, includeDeleted?: boolean }` | Returns `{ annotations: AnnotationView[] }`: every root annotation whose text overlaps `range`, or contains it when `range` is empty, closed ones included (§4.4.1). Empty text, such as an accepted deletion's, counts when it is inside `range` or at either end of it. Each comes with `quote`, the text it was made on, and `at`, the Range of its text now. Closed ones have no `resolution`, since they aren't resolved (§4.4.1); `at` takes its place. An accepted suggestion's text is its replacement, located by resolving its anchor with `replacement` as the quote. Annotations whose text isn't found are left out. Changes nothing, and doesn't change what `annox/didChangeAnnotations` pushes. |
-| `annox/create` | `{ textDocument, kind: "comment" \| "suggestion", range, body?, tags?: string[], replacement?, local?: boolean }` | `create` event. The anchor is computed from the buffer (§3.6). For a suggestion, `replacement` is required. With `local: true`, the annotation is local-only (§5.11). Fails with `UndeclaredTag` if a tag isn't declared (§5.3.1). |
+| `annox/create` | `{ textDocument, kind: "comment" \| "suggestion", range, body?, tags?: string[], links?: Id[], replacement?, local?: boolean }` | `create` event. The anchor is computed from the buffer (§3.6). For a suggestion, `replacement` is required. With `local: true`, the annotation is local-only (§5.11). Fails with `UndeclaredTag` if a tag isn't declared (§5.3.1), and with `UnknownAnnotation` or `InvalidOperation` if a link's target isn't a known comment or suggestion. A shared create with a local target fails with `InvalidOperation` (§5.11). |
 | `annox/reply` | `{ parent, body, local?: boolean }` | `create` of a reply. It is local if `local` is true or the parent is local (§5.11). |
-| `annox/publish` | `{ annotations: Id[] }` | Publishes local annotations and their local replies (§5.11). Returns the published AnnotationViews. |
+| `annox/publish` | `{ annotations: Id[] }` | Publishes local annotations and their local replies (§5.11). Fails with `InvalidOperation` if their history links to a local thread outside the request, even if the link was removed. Returns the published AnnotationViews. |
 | `annox/edit` | `{ annotation, body }` | `edit` event. |
 | `annox/setStatus` | `{ annotation, status }` | `status` event. Not for `accepted`: use `annox/accept`. |
 | `annox/accept` | `{ annotation }` | Applies the suggestion (below). |
@@ -186,6 +189,8 @@ Every request that changes something writes the corresponding events (§2.4), th
 | `annox/delete`, `annox/restore` | `{ annotation }` | `delete` or `restore` event. |
 | `annox/react` | `{ annotation, reaction, removed?: boolean }` | `react` event (§2.4) by the session's author, on any kind of annotation. With `removed: true`, removes the reaction. Writes nothing if the session's author already has that reaction, or with `removed`, doesn't have it. Approving a suggestion is `reaction: "👍"` (§4.4.2). |
 | `annox/tag` | `{ annotation, tag, removed?: boolean }` | `tag` event (§2.4) on a comment or suggestion. With `removed: true`, removes the tag. Writes nothing if the tag is already present, or with `removed`, absent. Adding fails with `UndeclaredTag` if the tag isn't declared (§5.3.1). |
+| `annox/link` | `{ annotation, target, removed?: boolean }` | `link` event (§2.4) on `annotation`, linking it to `target`, both comments or suggestions. If only `target` is local, the server writes the link on `target` instead (§5.11). Writes nothing if they're already linked. With `removed: true`, unlinks them: a `link` with `removed` on each of the two whose `links` contains the other, and nothing if neither does. Fails with `UnknownAnnotation` if `target` isn't known, and with `InvalidOperation` if either is a reply or `target` is `annotation`. |
+| `annox/related` | `{ annotation }` | Returns `{ annotations: { id, textDocument?: { uri }, annotation?: AnnotationView }[] }`: the threads linked to `annotation` in either direction (§2.5.8), sorted by id, including deleted threads even when only the deleted thread holds the link. `textDocument` and `annotation` are absent for a thread that is unknown, not a comment or suggestion, or whose document cannot be verified as a file inside the workspace. The client shows it as unavailable. Changes nothing. |
 | `annox/tags` | `{ textDocument }` | Returns `{ declared: { [tag]: { description? } }, used: { [tag]: number } }` for the workspace of `textDocument`: the declared tags (§5.3.1), and how many comments and suggestions, other than deleted ones, have each tag, declared or not. Changes nothing. |
 | `annox/declareTag` | `{ textDocument, tag, description?: string, removed?: boolean }` | Declares `tag` in the workspace of `textDocument`, or with `removed: true` removes its declaration, by rewriting `annox.json` (§5.3.1). Fails with `InvalidParams` if `tag` isn't a tag (§2.4). Returns what `annox/tags` returns. It writes no events. |
 | `annox/resolveConflict` | `{ annotation, field, value, revert?: boolean }` | Writes the resolving event described in §2.5.4, with `after` covering all competing heads. `value` has the type of the field. For a status conflict involving `accepted`, `revert: true` asks the server to revert the edit (§4.3.3), applied as below. |

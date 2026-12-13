@@ -496,7 +496,7 @@ fn reactions_and_approvals() {
 }
 
 #[test]
-fn tags() {
+fn tags_and_links() {
     let mut f = setup();
     let doc = json!({ "uri": f.uri });
     let create = |f: &mut Fixture, start: u32, end: u32, extra: Value| {
@@ -511,20 +511,106 @@ fn tags() {
         f.client.call("annox/declareTag", json!({ "textDocument": doc, "tag": "proof", "description": "Check it" }));
     assert_eq!(tags["declared"]["proof"]["description"], "Check it");
     let a = create(&mut f, 3, 10, json!({ "tags": ["proof"] }));
-    assert_eq!(a["tags"], json!(["proof"]));
+    assert_eq!(
+        (a["tags"].clone(), a["links"].clone(), a["linkedFrom"].clone()),
+        (json!(["proof"]), json!([]), json!([]))
+    );
     let a = a["id"].as_str().unwrap().to_owned();
-    let b = create(&mut f, 14, 22, json!({}));
+
+    let b = create(&mut f, 14, 22, json!({ "links": [a] }));
     let b = b["id"].as_str().unwrap().to_owned();
+    assert_eq!(b, f.annotations(false)[1]["id"].as_str().unwrap());
+    let view_a = f.annotations(false).into_iter().find(|v| v["id"] == a).unwrap();
+    assert_eq!(view_a["linkedFrom"], json!([b]));
 
     let reply = f.client.call("annox/reply", json!({ "parent": a, "body": "Yes" }));
     let reply = reply["id"].as_str().unwrap();
+    assert_eq!(f.client.call_err("annox/link", json!({ "annotation": a, "target": reply })), 1003);
     assert_eq!(f.client.call_err("annox/tag", json!({ "annotation": a, "tag": "other" })), 1010);
     assert_eq!(f.client.call_err("annox/tag", json!({ "annotation": reply, "tag": "proof" })), 1003);
     let tagged = f.client.call("annox/tag", json!({ "annotation": b, "tag": "proof" }));
     assert_eq!(tagged["tags"], json!(["proof"]));
     let used = f.client.call("annox/tags", json!({ "textDocument": doc }));
     assert_eq!(used["used"], json!({ "proof": 2 }));
-    let untagged = f.client.call("annox/tag", json!({ "annotation": b, "tag": "proof", "removed": true }));
-    assert_eq!(untagged["tags"], json!([]));
+
+    let related = f.client.call("annox/related", json!({ "annotation": a }));
+    let related = related["annotations"].as_array().unwrap();
+    assert_eq!(related.len(), 1);
+    assert_eq!((&related[0]["id"], &related[0]["textDocument"]["uri"]), (&json!(b), &json!(f.uri)));
+    assert_eq!(related[0]["annotation"]["links"], json!([a]));
+
+    // Unlinking from the thread that doesn't hold the link (§2.4).
+    let unlinked = f.client.call("annox/link", json!({ "annotation": a, "target": b, "removed": true }));
+    assert_eq!(unlinked["linkedFrom"], json!([]));
+    let related = f.client.call("annox/related", json!({ "annotation": a }));
+    assert_eq!(related["annotations"], json!([]));
+    f.client.shutdown();
+}
+
+#[test]
+fn publishing_checks_draft_ids_in_the_entire_link_history() {
+    let mut f = setup();
+    let c = &mut f.client;
+    let create =
+        json!({ "textDocument": { "uri": f.uri }, "kind": "comment", "range": range(1, 3, 10), "local": true });
+    let a = c.call("annox/create", create.clone())["id"].clone();
+    let mut linked = create.clone();
+    linked["links"] = json!([a]);
+    linked["local"] = json!(false);
+    assert_eq!(c.call_err("annox/create", linked.clone()), 1003);
+    linked["local"] = json!(true);
+    let b = c.call("annox/create", linked)["id"].clone();
+    let third = c.call("annox/create", create)["id"].clone();
+    c.call("annox/link", json!({ "annotation": third, "target": a }));
+    c.call("annox/link", json!({ "annotation": third, "target": a, "removed": true }));
+    for id in [&b, &third] {
+        assert_eq!(c.call_err("annox/publish", json!({ "annotations": [id] })), 1003);
+    }
+    assert!(Index::read(&f.ws).events.values().all(|(_, loc)| loc.area == annox_core::storage::Area::Local));
+    let published = c.call("annox/publish", json!({ "annotations": [b, third, a] }));
+    assert_eq!(published.as_array().unwrap().len(), 3);
+    assert!(published.as_array().unwrap().iter().all(|v| v["local"] == false));
+    assert_eq!(published[0]["links"], json!([a]));
+    f.client.shutdown();
+}
+
+#[test]
+fn related_includes_deleted_threads_regardless_of_link_direction() {
+    let mut f = setup();
+    let c = &mut f.client;
+    let create = json!({ "textDocument": { "uri": f.uri }, "kind": "comment", "range": range(1, 3, 10) });
+    let a = c.call("annox/create", create.clone())["id"].clone();
+    let b = c.call("annox/create", create)["id"].clone();
+    for (from, to) in [(&a, &b), (&b, &a)] {
+        c.call("annox/link", json!({ "annotation": from, "target": to }));
+        c.call("annox/delete", json!({ "annotation": a }));
+        let views = c.call("annox/annotations", json!({ "textDocument": { "uri": f.uri } }));
+        assert_eq!(views["annotations"][0]["linkedFrom"], json!([]));
+        let related = c.call("annox/related", json!({ "annotation": b }));
+        assert_eq!(related["annotations"][0]["id"], a);
+        assert_eq!(related["annotations"][0]["annotation"]["deleted"], true);
+        c.call("annox/restore", json!({ "annotation": a }));
+        c.call("annox/link", json!({ "annotation": a, "target": b, "removed": true }));
+    }
+    f.client.shutdown();
+}
+
+#[cfg(unix)]
+#[test]
+fn related_keeps_an_external_symlink_unavailable() {
+    let mut f = setup();
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("notes.tex");
+    std::fs::write(&target, DOC).unwrap();
+    let file = f.ws.root.join("notes.tex");
+    std::os::unix::fs::symlink(target, &file).unwrap();
+    let uri = lsp_types::Url::from_file_path(file).unwrap();
+    let c = &mut f.client;
+    let b = c.call("annox/create", json!({"textDocument":{"uri":uri},"kind":"comment","range":range(1,3,10)}))["id"]
+        .clone();
+    let a = c
+        .call("annox/create", json!({"textDocument":{"uri":f.uri},"kind":"comment","range":range(1,3,10),"links":[b]}));
+    let related = c.call("annox/related", json!({"annotation":a["id"]}));
+    assert_eq!(related["annotations"], json!([{"id":b}]));
     f.client.shutdown();
 }

@@ -42,7 +42,10 @@ local function bob(args)
   check(r.code == 0, "bob: " .. (r.stderr or ""))
   return vim.json.decode(r.stdout)
 end
-local s = bob({ "suggest", "paper.md", "--quote", "teh", "--replace", "the" })
+local declared = vim.system({ bin, "--json", "tags", "--declare", "proof" }, { cwd = root }):wait()
+check(declared.code == 0, "declare tag")
+local h = bob({ "highlight", "paper.md", "--quote", "tight", "--tag", "proof" })
+local s = bob({ "suggest", "paper.md", "--quote", "teh", "--replace", "the", "--link", h.id })
 local reply = bob({ "reply", s.id, "--body", "Typo." })
 local function suggestion()
   for _, a in ipairs(annox.state[buf].annotations) do
@@ -75,6 +78,7 @@ for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, require("annox.store").ns,
   end
 end
 check(table.concat(virt):find("👍1", 1, true), "approval count in virtual text: " .. table.concat(virt, "|"))
+check(table.concat(virt):find("#proof", 1, true), "tags on highlight in virtual text")
 
 local function float_text()
   for _, w in ipairs(vim.api.nvim_list_wins()) do
@@ -88,6 +92,12 @@ annox.thread({ annotation = s.id })
 local shown = float_text() or ""
 check(shown:find("👍 _approved by Ada_", 1, true), "approval in thread: " .. shown)
 check(shown:find("🎉 Ada", 1, true), "reply reaction in thread: " .. shown)
+check(shown:find(h.id, 1, true), "outgoing link in thread: " .. shown)
+vim.cmd("fclose!")
+annox.thread({ annotation = h.id })
+shown = float_text() or ""
+check(shown:find("#proof", 1, true), "tag in thread: " .. shown)
+check(shown:find(s.id, 1, true), "incoming link in thread: " .. shown)
 vim.cmd("fclose!")
 
 -- Re-targeting makes the approval stale.

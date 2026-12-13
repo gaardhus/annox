@@ -22,6 +22,8 @@ Changes others make to `.annox/`, such as a `git pull`, show up without reloadin
 
 ## Threads
 
+Threads and sidebar cards show tags and the IDs of linked threads. Tagged highlights show their tags at the end of the line. Use `annox show ID` in the terminal to read a linked thread.
+
 Annotations are comment threads, under their own **annox** comment provider, so they sit beside threads from other extensions such as GitHub Pull Requests. They also appear in the **Comments** panel.
 
 - **To comment,** select text and click the **+** in the gutter, or run **annox: Comment**. Write the comment in the thread that opens, then press **Comment**, or **Save Draft** for a local-only draft.

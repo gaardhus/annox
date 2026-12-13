@@ -99,6 +99,7 @@ pub fn execute(command: Command, cwd: &Path) -> anyhow::Result<Value> {
             Ok(json!({ "id": id }))
         }
         Command::Tag { id, tags, remove, author: who } => tag(&id, &tags, remove, &who, &cwd),
+        Command::Link { id, target, remove, author: who } => link(&id, &target, remove, &who, &cwd),
         Command::Tags { declare, description, undeclare } => {
             let (ws, _) = open_workspace(&cwd)?;
             if let Some(tag) = &declare {
@@ -222,6 +223,13 @@ fn tag(id: &str, tags: &[String], remove: bool, who: &Author, cwd: &Path) -> any
         }
     }
     Ok(json!({ "id": id, "tags": tags, "removed": remove, "changed": changed }))
+}
+
+fn link(id: &str, target: &str, remove: bool, who: &Author, cwd: &Path) -> anyhow::Result<Value> {
+    let (ws, index) = open_workspace(cwd)?;
+    derived(&index, id)?;
+    let written = ops::link(&ws, &index, id, target, remove, &author(who, &ws)?)?;
+    Ok(json!({ "id": id, "target": target, "removed": remove, "changed": !written.is_empty() }))
 }
 
 /// The id of `author`, whose read state is used (§5.13).
@@ -403,6 +411,7 @@ fn create(
         end,
         body,
         tags: &meta.tag,
+        links: &meta.link,
         replacement: replacement.as_deref(),
         local: meta.local,
         reverts: None,
@@ -453,6 +462,14 @@ fn list(
         eprintln!("annox: read state can't be saved in this workspace, so nothing is tracked as unread");
     }
     let unread = state.unread(&me, &events);
+    let linked = match &filter.linked {
+        Some(id) => {
+            let state = derived(&index, id)?;
+            // Deleted threads can hold the only copy of an undirected link.
+            Some(if all { index.related(&state) } else { index.linked(&state) })
+        }
+        None => None,
+    };
     let mut out = Vec::new();
     for path in paths {
         let text = std::fs::read_to_string(ws.root.join(&path)).ok().map(|raw| Text::from_raw(&raw));
@@ -480,6 +497,9 @@ fn list(
                 filter.status.iter().any(|s| state["status"] == json!(s))
             };
             if !status_ok || (deleted && !all) || !filter.matches_state(state) {
+                continue;
+            }
+            if linked.as_ref().is_some_and(|l| !l.contains(id)) {
                 continue;
             }
             let mut view = item(id, state, &path, text.as_ref(), &states, &loaded.events, &index, all);
@@ -629,6 +649,10 @@ fn item(
     if state["tags"].as_array().is_some_and(|t| !t.is_empty()) {
         view["tags"] = state["tags"].clone();
     }
+    let linked = index.linked(state);
+    if !linked.is_empty() {
+        view["linked"] = json!(linked);
+    }
     // Closed annotations aren't resolved against the document (§4.4.1).
     if let (Some(target), Some(text), false) = (&target, text, closed) {
         let resolution = anchor::resolve(text, target);
@@ -752,6 +776,7 @@ fn revert(id: &str, then_accept: bool, body: Option<&str>, who: &Author, cwd: &P
                 end,
                 body,
                 tags: &[],
+                links: &[],
                 replacement: Some(&target.selectors.quote.exact),
                 local: index.events.get(id).is_some_and(|(_, loc)| loc.area == Area::Local),
                 reverts: Some(id),

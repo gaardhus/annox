@@ -45,6 +45,8 @@ export interface AnnotationView {
   /** Who last changed the body, if anyone did (§2.5.6). */
   editedBy?: { author?: Author } | null;
   tags?: string[];
+  links?: string[];
+  linkedFrom?: string[];
   status: string;
   edit?: { replacement: string } | null;
   retargetedBy?: { author?: Author } | null;

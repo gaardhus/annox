@@ -31,6 +31,7 @@ fn main() {
         end: 8,
         body: Some("hmm"),
         tags: &[],
+        links: &[],
         replacement: None,
         local: false,
         reverts: None,

@@ -26,6 +26,8 @@ pub struct NewAnnotation<'a> {
     pub body: Option<&'a str>,
     /// Tags to start with (§2.5.8). Callers check that they're declared.
     pub tags: &'a [String],
+    /// Comments and suggestions to link to (§2.5.8).
+    pub links: &'a [String],
     /// Required for suggestions.
     pub replacement: Option<&'a str>,
     pub local: bool,
@@ -44,6 +46,17 @@ pub fn create_annotation(
     new: &NewAnnotation,
     author: &Value,
 ) -> io::Result<Event> {
+    // Validate before writing even a document record. A create can only
+    // store its links on the new annotation, so it can't reverse a link
+    // to keep a draft's id private as a standalone link can.
+    for target in new.links {
+        check_link_target(index, target)?;
+        if !new.local && is_local(index, target) {
+            return Err(invalid(format!(
+                "cannot include local draft {target} in a shared create. Create the thread first, then link it"
+            )));
+        }
+    }
     let at = index.documents_at(path);
     let area_of = |id: &str| {
         index.folders.get(id).map_or(Area::Shared, |folders| {
@@ -89,6 +102,9 @@ pub fn create_annotation(
     }
     if !new.tags.is_empty() {
         fields.insert("tags".into(), json!(sorted(new.tags)));
+    }
+    if !new.links.is_empty() {
+        fields.insert("links".into(), json!(sorted(new.links)));
     }
     if new.kind == "suggestion" {
         fields.insert("edit".into(), json!({ "replacement": new.replacement.unwrap_or_default() }));
@@ -175,15 +191,39 @@ fn move_file(ws: &Workspace, from: &str, to_folder: &str) -> io::Result<()> {
     std::fs::rename(ws.root.join(from), dir.join(file))
 }
 
+fn is_local(index: &Index, id: &str) -> bool {
+    index.events.get(id).is_some_and(|(_, loc)| loc.area == Area::Local)
+}
+
 /// Publishes local annotations and their local replies (§5.11). Returns the
 /// ids that were moved to the shared area.
 pub fn publish(ws: &Workspace, index: &Index, ids: &[String], author: &Value) -> io::Result<Vec<String>> {
-    let is_local = |id: &str| index.events.get(id).is_some_and(|(_, loc)| loc.area == Area::Local);
-    let mut set: Vec<String> = ids.iter().filter(|id| is_local(id)).cloned().collect();
+    let mut set: std::collections::BTreeSet<String> = ids.iter().filter(|id| is_local(index, id)).cloned().collect();
     for (e, loc) in index.events.values() {
         let parent = e.field("parent").and_then(Value::as_str);
-        if e.kind == "create" && loc.area == Area::Local && parent.is_some_and(|p| set.iter().any(|s| s == p)) {
-            set.push(e.id.clone());
+        if e.kind == "create" && loc.area == Area::Local && parent.is_some_and(|p| set.contains(p)) {
+            set.insert(e.id.clone());
+        }
+    }
+    // Publishing moves immutable history, including links since removed.
+    // Check the whole batch before moving its first file. Never implicitly
+    // publish a linked draft just to make the link shareable.
+    for (e, loc) in index.events.values() {
+        if loc.area != Area::Local || !e.annotation.as_ref().is_some_and(|id| set.contains(id)) {
+            continue;
+        }
+        let private = |id: &&str| is_local(index, id) && !set.contains(*id);
+        let target = match e.kind.as_str() {
+            "create" => {
+                e.field("links").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).find(private)
+            }
+            "link" => e.field("target").and_then(Value::as_str).filter(private),
+            _ => None,
+        };
+        if let Some(id) = target {
+            return Err(invalid(format!(
+                "link history references local draft {id}; publish that draft first or include it in this request"
+            )));
         }
     }
     // Where each local document's annotations go when published.
@@ -232,7 +272,7 @@ pub fn publish(ws: &Workspace, index: &Index, ids: &[String], author: &Value) ->
             }
         }
     }
-    Ok(set)
+    Ok(set.into_iter().collect())
 }
 
 /// Moves every document at `from` to `to` (§5.6): a `move` event per record,
@@ -289,6 +329,24 @@ pub fn append_event(
 ) -> io::Result<Event> {
     let (_, create_loc) =
         index.events.get(annotation).ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "unknown annotation"))?;
+    // A removal exposes its target just like an addition. Refuse even a
+    // direct append that would put a private id in the shared history,
+    // unless it removes a link the shared history already holds: only
+    // another client could have written that, and refusing would keep it
+    // forever while hiding nothing.
+    let target = fields.get("target").and_then(Value::as_str);
+    if let Some(target) = target.filter(|t| kind == "link" && create_loc.area == Area::Shared && is_local(index, t)) {
+        let removing = fields.get("removed") == Some(&json!(true));
+        let names_it = |e: &Event| match e.kind.as_str() {
+            "link" => e.field("target").and_then(Value::as_str) == Some(target),
+            "create" => e.field("links").and_then(Value::as_array).is_some_and(|l| l.iter().any(|l| l == target)),
+            _ => false,
+        };
+        let named = index.events.values().any(|(e, _)| e.annotation.as_deref() == Some(annotation) && names_it(e));
+        if !(removing && named) {
+            return Err(invalid("a shared link cannot name a local draft".into()));
+        }
+    }
     let own: Vec<Event> = index
         .events
         .values()
@@ -357,7 +415,18 @@ fn own_events(index: &Index, id: &str) -> Vec<Event> {
 fn root_state(index: &Index, id: &str) -> io::Result<Value> {
     let state = replay::derive_annotation(&own_events(index, id), id).ok_or_else(|| not_found("annotation"))?;
     if state["kind"] == "reply" {
-        return Err(invalid(format!("{id} is a reply; tag its thread {} instead", state["parent"])));
+        return Err(invalid(format!("{id} is a reply; tag or link its thread {} instead", state["parent"])));
+    }
+    Ok(state)
+}
+
+fn check_link_target(index: &Index, target: &str) -> io::Result<Value> {
+    let state = root_state(index, target).map_err(|e| match e.kind() {
+        io::ErrorKind::NotFound => not_found(&format!("annotation {target}")),
+        _ => e,
+    })?;
+    if !replay::is_id(target) {
+        return Err(invalid(format!("invalid link target {target}")));
     }
     Ok(state)
 }
@@ -388,6 +457,50 @@ pub fn tag(
     append_event(ws, index, annotation, "tag", fields, author).map(Some)
 }
 
+/// Links two roots (§2.4) on the first root or the local side (§5.11).
+/// Unlinking writes a removal on each side that holds the link.
+/// Returns no events if the operation wouldn't change anything.
+pub fn link(
+    ws: &Workspace,
+    index: &Index,
+    annotation: &str,
+    target: &str,
+    removed: bool,
+    author: &Value,
+) -> io::Result<Vec<Event>> {
+    if annotation == target {
+        return Err(invalid("a thread can't be linked to itself".into()));
+    }
+    let holds = |state: &Value, to: &str| state["links"].as_array().is_some_and(|l| l.iter().any(|l| l == to));
+    let there = holds(&check_link_target(index, annotation)?, target);
+    let back = holds(&check_link_target(index, target)?, annotation);
+    let mut written = Vec::new();
+    let mut write = |from: &str, to: &str| -> io::Result<()> {
+        let mut fields = Map::from_iter([("target".into(), json!(to))]);
+        if removed {
+            fields.insert("removed".into(), json!(true));
+        }
+        written.push(append_event(ws, index, from, "link", fields, author)?);
+        Ok(())
+    };
+    if !removed && !there && !back {
+        // A shared event goes to git and the hub. Keep the relation and
+        // the private id on the draft even when linking from a shared root.
+        if is_local(index, target) && !is_local(index, annotation) {
+            write(target, annotation)?;
+        } else {
+            write(annotation, target)?;
+        }
+    }
+    if removed && there {
+        write(annotation, target)?;
+    }
+    if removed && back {
+        write(target, annotation)?;
+    }
+    Ok(written)
+}
+
 /// Marks the thread of `annotation` read for `author`, who just wrote to it
 /// (§5.13). Read state is a convenience, so failing to save it isn't an error.
 fn mark_read(ws: &Workspace, index: &Index, annotation: &str, author: &Value) {
@@ -414,6 +527,7 @@ mod tests {
             end: 11,
             body: Some("Hi"),
             tags: &[],
+            links: &[],
             replacement: None,
             local: false,
             reverts: None,

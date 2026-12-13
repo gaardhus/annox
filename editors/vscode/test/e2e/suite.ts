@@ -652,6 +652,25 @@ export async function run(): Promise<void> {
     await exec("annox.rejectSuggestion", { annotation: s });
   });
 
+  step("tags and both sides of a link appear in threads and the sidebar", async () => {
+    await focus();
+    const textDocument = { uri: doc.uri.toString() };
+    await api.annox.request("annox/declareTag", { textDocument, tag: "proof" });
+    const h = await exec("annox.highlight", { range: range(2, "proof") });
+    const c = await exec("annox.comment", { range: range(2, "small"), body: "How small?" });
+    await api.annox.request("annox/tag", { annotation: h.id, tag: "proof" });
+    await api.annox.request("annox/link", { annotation: c.id, target: h.id });
+    await wait("links pushed", () => get(h.id)?.linkedFrom?.includes(c.id));
+    const body = (id: string) => (api.threads.threadOf(id)?.comments[0].body as vscode.MarkdownString).value;
+    assert.match(body(h.id), /#proof/);
+    for (const [from, to] of [[h, c], [c, h]]) {
+      assert.ok(body(from.id).replaceAll("\\", "").includes(to.id));
+      const card = api.sidebar.state().cards.find((x) => x.id === from.id);
+      assert.ok(card?.notes.includes(`Linked to ${to.id}`));
+    }
+    assert.ok(api.sidebar.state().cards.find((x) => x.id === h.id)?.notes.includes("#proof"));
+  });
+
   step("initializing a workspace", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "annox-init-"));
     await exec("annox.init", { root: dir, confirm: false });

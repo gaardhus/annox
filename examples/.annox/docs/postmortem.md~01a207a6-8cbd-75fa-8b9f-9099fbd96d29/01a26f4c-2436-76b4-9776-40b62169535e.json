@@ -1,0 +1,14 @@
+{
+  "id": "01a26f4c-2436-76b4-9776-40b62169535e",
+  "annotation": "01a207a6-e0f8-7579-a3d7-081075b446aa",
+  "after": [
+    "01a207a6-e0f8-7579-a3d7-081075b446aa"
+  ],
+  "type": "link",
+  "author": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  },
+  "time": "2026-12-13T12:06:30Z",
+  "target": "01a207a7-0265-7512-a8bd-a61b26e49f48"
+}

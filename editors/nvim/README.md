@@ -41,6 +41,8 @@ Changes others make to `.annox/`, such as a `git pull`, show up within a second 
 
 ## Commands
 
+Open a thread with `:Annox thread` to see its tags and the IDs of linked threads. Tagged highlights show their tags at the end of the line when virtual text is enabled. Use `annox show ID` to read a linked thread from the shell.
+
 | Command                                   | Does                                                                                                                                                                                                                                                                                     |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `:Annox init`                             | Create an annox workspace for this project and attach the server.                                                                                                                                                                                                                        |

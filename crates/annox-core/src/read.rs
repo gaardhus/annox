@@ -138,7 +138,7 @@ impl ReadState {
             .collect();
         let behind = log.ancestors_of(covering.iter().copied());
         log.events.values().any(|e| {
-            !matches!(e.kind.as_str(), "reanchor" | "react" | "tag")
+            !matches!(e.kind.as_str(), "reanchor" | "react" | "tag" | "link")
                 && author_id(e) != Some(reader)
                 && !covering.contains(&e.id.as_str())
                 && !behind.contains(e.id.as_str())
@@ -401,8 +401,8 @@ mod tests {
     }
 
     #[test]
-    fn reactions_and_tags_are_not_unread() {
-        for kind in ["react", "tag"] {
+    fn reactions_tags_and_links_are_not_unread() {
+        for kind in ["react", "tag", "link"] {
             let events = vec![ev("a", &[], "create", BOB), ev("b", &["a"], kind, BOB)];
             assert!(!seen(&["a"]).is_unread(ADA, &events, "a"), "{kind}");
             // Ignoring metadata mustn't hide the unseen comment beneath it.
@@ -502,6 +502,7 @@ mod tests {
             end: 5,
             body: Some("Hi"),
             tags: &[],
+            links: &[],
             replacement: None,
             local: false,
             reverts: None,

@@ -347,6 +347,7 @@ pub struct Index {
     /// Event files that were skipped because they aren't a valid event
     /// named after its id (§5.4), so that tools can say so.
     pub unreadable: Vec<String>,
+    backlinks: std::sync::OnceLock<replay::Backlinks>,
 }
 
 impl Index {
@@ -416,6 +417,50 @@ impl Index {
             .filter(|(_, d)| d.merged_into.is_none() && d.path.as_deref() == Some(path))
             .map(|(id, _)| id.clone())
             .collect()
+    }
+
+    /// For each comment or suggestion in the workspace, the others whose
+    /// `links` contain it (§2.5.8), from any document.
+    fn backlinks(&self) -> &replay::Backlinks {
+        self.backlinks.get_or_init(|| {
+            // Only annotations that were ever linked from need deriving.
+            let linking: BTreeSet<&str> = self
+                .events
+                .values()
+                .filter(|(e, _)| e.kind == "link" || (e.kind == "create" && e.has("links")))
+                .filter_map(|(e, _)| e.annotation.as_deref())
+                .collect();
+            let mut by_annotation: BTreeMap<&str, Vec<Event>> = BTreeMap::new();
+            for (e, _) in self.events.values() {
+                if let Some(a) = e.annotation.as_deref().filter(|a| linking.contains(a)) {
+                    by_annotation.entry(a).or_default().push(e.clone());
+                }
+            }
+            let states = by_annotation
+                .iter()
+                .filter_map(|(id, events)| Some((id.to_string(), replay::derive_annotation(events, id)?)))
+                .collect();
+            replay::backlinks(&states)
+        })
+    }
+
+    /// Incoming links for AnnotationViews exclude deleted sources (§6.6.1).
+    pub fn linked_from(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.backlinks().visible
+    }
+
+    /// All related threads, including deleted ones (§6.6.2).
+    pub fn related(&self, state: &Value) -> BTreeSet<String> {
+        let mut ids = self.linked(state);
+        if let Some(deleted) = state["id"].as_str().and_then(|id| self.backlinks().deleted.get(id)) {
+            ids.extend(deleted.iter().cloned());
+        }
+        ids
+    }
+
+    /// The threads linked to annotation `state` in either direction (§2.5.8).
+    pub fn linked(&self, state: &Value) -> BTreeSet<String> {
+        replay::linked(state, self.linked_from())
     }
 
     /// Loads the annotations of the file at `path` (§5.7.1).

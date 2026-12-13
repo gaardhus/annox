@@ -96,6 +96,7 @@
           "time": "2026-09-28T14:02:00Z"
         },
         "tags": [],
+        "links": [],
         "status": "resolved",
         "deleted": false,
         "reactions": {},
@@ -210,6 +211,7 @@
           "time": "2026-09-28T14:04:00Z"
         },
         "tags": [],
+        "links": [],
         "status": "resolved",
         "deleted": false,
         "reactions": {},
@@ -344,6 +346,7 @@
           "time": "2026-09-28T14:05:00Z"
         },
         "tags": [],
+        "links": [],
         "status": "resolved",
         "deleted": false,
         "reactions": {},
@@ -446,6 +449,7 @@
         "tags": [
           "important"
         ],
+        "links": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -544,6 +548,7 @@
         "body": null,
         "editedBy": null,
         "tags": [],
+        "links": [],
         "status": "rejected",
         "edit": {
           "replacement": "we show that"
@@ -653,6 +658,7 @@
           "time": "2026-09-28T14:03:00Z"
         },
         "tags": [],
+        "links": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -757,6 +763,7 @@
           "time": "2026-09-28T14:02:00Z"
         },
         "tags": [],
+        "links": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -862,6 +869,7 @@
         "body": "Is this tight?",
         "editedBy": null,
         "tags": [],
+        "links": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -974,6 +982,7 @@
         "body": "Is this tight?",
         "editedBy": null,
         "tags": [],
+        "links": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -1096,6 +1105,7 @@
         "body": "Is this tight?",
         "editedBy": null,
         "tags": [],
+        "links": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -1224,6 +1234,7 @@
         "body": null,
         "editedBy": null,
         "tags": [],
+        "links": [],
         "status": "open",
         "edit": {
           "replacement": "we show"
@@ -1366,6 +1377,7 @@
         "body": null,
         "editedBy": null,
         "tags": [],
+        "links": [],
         "status": "open",
         "edit": {
           "replacement": "we argue"
@@ -1480,6 +1492,7 @@
         "body": "Is this tight?",
         "editedBy": null,
         "tags": [],
+        "links": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -1611,6 +1624,7 @@
           "time": "2026-09-28T14:04:00Z"
         },
         "tags": [],
+        "links": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -1844,6 +1858,7 @@
         "body": null,
         "editedBy": null,
         "tags": [],
+        "links": [],
         "status": "accepted",
         "edit": {
           "replacement": "we show that"
@@ -1935,6 +1950,7 @@
         "body": null,
         "editedBy": null,
         "tags": [],
+        "links": [],
         "status": "accepted",
         "edit": {
           "replacement": "we show that"
@@ -2162,6 +2178,7 @@
           }
         },
         "tags": [],
+        "links": [],
         "deleted": false,
         "body": "Is this tight?",
         "editedBy": null,
@@ -2310,6 +2327,7 @@
           }
         },
         "tags": [],
+        "links": [],
         "body": "Is this tight?",
         "editedBy": null,
         "status": "open",
@@ -2490,6 +2508,7 @@
           }
         },
         "tags": [],
+        "links": [],
         "status": "open",
         "edit": {
           "replacement": "we show"
@@ -2788,6 +2807,194 @@
           "proof",
           "typo"
         ],
+        "links": [],
+        "status": "open",
+        "deleted": false,
+        "reactions": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "links-merge",
+      "description": "Links (§2.5.8) merge like tags, one field per target. Ada links Y, then unlinks X, while Bob, concurrently, links X again: X stays. A link to the annotation itself is invalid and ignored. A link target needn't be among the events: it is kept, and shown as unavailable. Malformed ids are ignored.",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "comment",
+          "target": {
+            "path": "paper.tex",
+            "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+            "selectors": {
+              "position": {
+                "start": 32,
+                "end": 45
+              },
+              "quote": {
+                "exact": "we prove that",
+                "prefix": "\\section{Results}\nIn Section 3, ",
+                "suffix": " the bound is tight for all $n$."
+              }
+            }
+          },
+          "body": "Is this tight?",
+          "links": [
+            "01926d3a-0100-7000-8000-000000000000"
+          ]
+        },
+        {
+          "id": "01926d3a-0002-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:02:00Z",
+          "target": "01926d3a-0200-7000-8000-000000000000"
+        },
+        {
+          "id": "01926d3a-0003-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0002-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:03:00Z",
+          "target": "01926d3a-0100-7000-8000-000000000000",
+          "removed": true
+        },
+        {
+          "id": "01926d3a-0004-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0002-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:04:00Z",
+          "target": "01926d3a-0100-7000-8000-000000000000"
+        },
+        {
+          "id": "01926d3a-0005-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0003-7000-8000-000000000000",
+            "01926d3a-0004-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:05:00Z",
+          "target": "01926d3a-0001-7000-8000-000000000000"
+        },
+        {
+          "id": "01926d3a-0006-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0005-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:06:00Z",
+          "target": ""
+        },
+        {
+          "id": "01926d3a-0007-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0006-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:07:00Z",
+          "target": "01926d3a-0300-4000-8000-000000000000"
+        },
+        {
+          "id": "01926d3a-0008-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0007-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:08:00Z",
+          "target": "01926D3A-0300-7000-8000-000000000000"
+        },
+        {
+          "id": "01926d3a-0009-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0008-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:09:00Z",
+          "target": "01926d3a-0300-7000-0000-000000000000"
+        }
+      ],
+      "expected": {
+        "id": "01926d3a-0001-7000-8000-000000000000",
+        "kind": "comment",
+        "author": {
+          "id": "mailto:ada@example.org",
+          "name": "Ada Lovelace"
+        },
+        "created": "2026-09-28T14:01:00Z",
+        "target": {
+          "path": "paper.tex",
+          "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+          "selectors": {
+            "position": {
+              "start": 32,
+              "end": 45
+            },
+            "quote": {
+              "exact": "we prove that",
+              "prefix": "\\section{Results}\nIn Section 3, ",
+              "suffix": " the bound is tight for all $n$."
+            }
+          }
+        },
+        "body": "Is this tight?",
+        "editedBy": null,
+        "tags": [],
+        "links": [
+          "01926d3a-0100-7000-8000-000000000000",
+          "01926d3a-0200-7000-8000-000000000000"
+        ],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -2796,7 +3003,7 @@
     },
     {
       "name": "delete-vs-tag",
-      "description": "A tag concurrent with a delete is not a delete conflict (§2.5.3), as with reactions.",
+      "description": "A tag or link concurrent with a delete is not a delete conflict (§2.5.3), as with reactions.",
       "annotation": "01926d3a-0001-7000-8000-000000000000",
       "events": [
         {
@@ -2853,6 +3060,20 @@
           },
           "time": "2026-09-28T14:03:00Z",
           "tag": "later"
+        },
+        {
+          "id": "01926d3a-0004-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:04:00Z",
+          "target": "01926d3a-0100-7000-8000-000000000000"
         }
       ],
       "expected": {
@@ -2882,6 +3103,9 @@
         "editedBy": null,
         "tags": [
           "later"
+        ],
+        "links": [
+          "01926d3a-0100-7000-8000-000000000000"
         ],
         "status": "open",
         "deleted": true,
@@ -2930,7 +3154,7 @@
     },
     {
       "name": "tag-on-reply",
-      "description": "A `tag` event on a reply is invalid and ignored: replies have no tags.",
+      "description": "`tag` and `link` events on a reply are invalid and ignored: replies have no tags or links.",
       "annotation": "01926d3a-0001-7000-8000-000000000000",
       "events": [
         {
@@ -2960,6 +3184,20 @@
           },
           "time": "2026-09-28T14:02:00Z",
           "tag": "typo"
+        },
+        {
+          "id": "01926d3a-0003-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "link",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:03:00Z",
+          "target": "01926d3a-0100-7000-8000-000000000000"
         }
       ],
       "expected": {
@@ -2977,6 +3215,45 @@
         "reactions": {},
         "conflicts": {}
       }
+    },
+    {
+      "name": "invalid-create-link",
+      "description": "A create with a malformed link target is invalid (§2.4).",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "comment",
+          "target": {
+            "path": "paper.tex",
+            "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+            "selectors": {
+              "position": {
+                "start": 32,
+                "end": 45
+              },
+              "quote": {
+                "exact": "we prove that",
+                "prefix": "\\section{Results}\nIn Section 3, ",
+                "suffix": " the bound is tight for all $n$."
+              }
+            }
+          },
+          "body": "Is this tight?",
+          "links": [
+            "bogus"
+          ]
+        }
+      ],
+      "expected": null
     }
   ]
 }

@@ -160,6 +160,11 @@ pub(crate) fn thread_markdown(item: &Item, a: &Analysis) -> String {
     if let Some(tags) = crate::features::tag_line(item) {
         header.push_str(&format!(" · {tags}"));
     }
+    match a.index.linked(&item.state).len() {
+        0 => {}
+        1 => header.push_str(" · 1 linked thread"),
+        n => header.push_str(&format!(" · {n} linked threads")),
+    }
     let replies = a.visible_replies(&item.id).collect::<Vec<_>>();
     match replies.len() {
         0 => {}

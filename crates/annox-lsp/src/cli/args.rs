@@ -156,6 +156,18 @@ pub enum Command {
         #[command(flatten)]
         author: Author,
     },
+    /// Link two threads (comments or suggestions) as related, or unlink them
+    Link {
+        /// The annotation's id, as printed by `annox list`
+        id: String,
+        /// The id of the thread to link it to
+        target: String,
+        /// Unlink them instead
+        #[arg(long)]
+        remove: bool,
+        #[command(flatten)]
+        author: Author,
+    },
     /// Print the workspace's declared tags and how many threads have each, or declare one
     ///
     /// Tags are declared in .annox/annox.json, which is shared with the workspace's files, so that
@@ -350,6 +362,9 @@ pub struct Filter {
     /// Only annotations with these tags, all of them (repeatable or comma-separated)
     #[arg(long, value_name = "TAG", value_delimiter = ',')]
     pub(super) tag: Vec<String>,
+    /// Only threads linked to this annotation id, in either direction
+    #[arg(long, value_name = "ID")]
+    pub(super) linked: Option<String>,
     /// Only open annotations that need fixing: orphaned, or suggestions that can't be applied
     #[arg(long)]
     pub(super) broken: bool,
@@ -403,6 +418,9 @@ pub struct Meta {
     /// Tags, which must be declared (repeatable or comma-separated; see `annox tags`)
     #[arg(long, value_name = "TAG", value_delimiter = ',')]
     pub(super) tag: Vec<String>,
+    /// Link it to this comment or suggestion (repeatable or comma-separated)
+    #[arg(long, value_name = "ID", value_delimiter = ',')]
+    pub(super) link: Vec<String>,
     /// Keep it in the local area, which isn't shared
     #[arg(long)]
     pub(super) local: bool,

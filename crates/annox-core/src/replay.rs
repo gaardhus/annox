@@ -155,6 +155,14 @@ pub fn is_tag(tag: &str) -> bool {
     !tag.is_empty() && !tag.chars().any(|c| c.is_whitespace() || c == ',')
 }
 
+/// A missing thread may arrive later, but its id must already be a
+/// canonical UUIDv7 (§2.1).
+pub(crate) fn is_id(target: &str) -> bool {
+    uuid::Uuid::try_parse(target).is_ok_and(|id| {
+        id.get_version_num() == 7 && id.get_variant() == uuid::Variant::RFC4122 && id.to_string() == target
+    })
+}
+
 /// Whether field `name` of `e` is absent, or an array of strings that each
 /// pass `valid`.
 fn optional_list(e: &Event, name: &str, valid: impl Fn(&str) -> bool) -> bool {
@@ -180,12 +188,13 @@ fn valid_create(kind: &str, e: &Event) -> bool {
                 && absent("parent")
                 && optional_str("body")
                 && optional_list(e, "tags", is_tag)
+                && optional_list(e, "links", |l| l != e.id && is_id(l))
                 && edit
         }
         "reply" => {
             e.field("parent").is_some_and(Value::is_string)
                 && str_field(e, "body").is_some_and(|b| !b.is_empty())
-                && ["target", "tags", "edit", "reverts"].into_iter().all(absent)
+                && ["target", "tags", "links", "edit", "reverts"].into_iter().all(absent)
         }
         _ => false,
     }
@@ -301,17 +310,20 @@ fn reactions<'a>(log: &Log<'a>) -> BTreeMap<&'a str, Vec<&'a Event>> {
     present
 }
 
-/// What a `create` or `tag` event says about tags (§2.5.8): for each tag,
-/// whether it adds it. Other events, and invalid ones, say nothing.
-fn tag_writes<'e>(e: &'e Event, root_id: &str) -> Vec<(&'e str, bool)> {
+/// What a `create`, `tag` or `link` event says about the members of a set
+/// field (§2.5.8): for each tag, or each link target, whether it adds it.
+/// Other events, and invalid ones, say nothing.
+fn set_writes<'e>(e: &'e Event, root_id: &str, set: &str) -> Vec<(&'e str, bool)> {
+    let (event, member) = if set == "tags" { ("tag", "tag") } else { ("link", "target") };
     if e.kind == "create" && e.id == root_id {
-        let tags = e.field("tags").and_then(Value::as_array).into_iter().flatten();
-        return tags.filter_map(Value::as_str).map(|t| (t, true)).collect();
+        let members = e.field(set).and_then(Value::as_array).into_iter().flatten();
+        return members.filter_map(Value::as_str).map(|m| (m, true)).collect();
     }
-    if e.kind != "tag" {
+    if e.kind != event {
         return vec![];
     }
-    let Some(m) = str_field(e, "tag").filter(|t| is_tag(t)) else { return vec![] };
+    let valid = |m: &&str| if set == "tags" { is_tag(m) } else { *m != root_id && is_id(m) };
+    let Some(m) = str_field(e, member).filter(valid) else { return vec![] };
     match e.field("removed") {
         None => vec![(m, true)],
         Some(Value::Bool(removed)) => vec![(m, !removed)],
@@ -319,24 +331,24 @@ fn tag_writes<'e>(e: &'e Event, root_id: &str) -> Vec<(&'e str, bool)> {
     }
 }
 
-/// The tags present on a log (§2.5.8), sorted. Each tag is a field of its
-/// own, present if any of its heads adds it, so concurrent changes never
-/// conflict.
-fn tags<'a>(log: &Log<'a>) -> Vec<&'a str> {
+/// The members of the set field `set` (`tags` or `links`) present on a log
+/// (§2.5.8), sorted. Each member is a field of its own, present if any of
+/// its heads adds it, so concurrent changes never conflict.
+fn set_field<'a>(log: &Log<'a>, set: &str) -> Vec<&'a str> {
     let mut writers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (id, e) in &log.events {
-        for (tag, _) in tag_writes(e, &log.root.id) {
-            writers.entry(tag).or_default().push(id);
+        for (member, _) in set_writes(e, &log.root.id, set) {
+            writers.entry(member).or_default().push(id);
         }
     }
     writers
         .into_iter()
-        .filter(|(tag, ids)| {
+        .filter(|(member, ids)| {
             log.field_heads(ids)
                 .iter()
-                .any(|h| tag_writes(log.events[h], &log.root.id).iter().any(|(t, adds)| t == tag && *adds))
+                .any(|h| set_writes(log.events[h], &log.root.id, set).iter().any(|(m, adds)| m == member && *adds))
         })
-        .map(|(tag, _)| tag)
+        .map(|(member, _)| member)
         .collect()
 }
 
@@ -398,7 +410,8 @@ pub fn derive_annotation(events: &[Event], id: &str) -> Option<Value> {
     out.insert("editedBy".into(), if source.kind == "edit" { by(source) } else { Value::Null });
     let reactions = reactions(&log);
     if kind != "reply" {
-        out.insert("tags".into(), json!(tags(&log)));
+        out.insert("tags".into(), json!(set_field(&log, "tags")));
+        out.insert("links".into(), json!(set_field(&log, "links")));
         let status = &fields.values["status"];
         out.insert("status".into(), status[0].clone());
         if kind == "suggestion" {
@@ -533,6 +546,34 @@ pub fn derive_all(events: &[Event]) -> BTreeMap<String, Value> {
         }
     }
     by_annotation.iter().filter_map(|(id, events)| Some((id.to_string(), derive_annotation(events, id)?))).collect()
+}
+
+/// Incoming links by target id. AnnotationViews omit deleted sources, but
+/// `annox/related` includes them regardless of which side holds the link.
+#[derive(Clone, Debug, Default)]
+pub struct Backlinks {
+    pub visible: BTreeMap<String, BTreeSet<String>>,
+    pub deleted: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// Keep unknown targets too, so they can be shown as unavailable (§2.5.8).
+pub fn backlinks(states: &BTreeMap<String, Value>) -> Backlinks {
+    let mut out = Backlinks::default();
+    for (id, state) in states {
+        let links = if state["deleted"] == true { &mut out.deleted } else { &mut out.visible };
+        for target in state["links"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            links.entry(target.to_owned()).or_default().insert(id.clone());
+        }
+    }
+    out
+}
+
+/// The threads linked to `state` in either direction (§2.5.8): its own
+/// `links` and `linked_from`, which [`backlinks`] computes, sorted.
+pub fn linked(state: &Value, linked_from: &BTreeMap<String, BTreeSet<String>>) -> BTreeSet<String> {
+    let own = state["links"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned);
+    let id = state["id"].as_str().unwrap_or_default();
+    own.chain(linked_from.get(id).into_iter().flatten().cloned()).collect()
 }
 
 /// The heads of document record `id`, for the `after` of a new event.

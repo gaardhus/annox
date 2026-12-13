@@ -60,6 +60,12 @@ export function tagLine(a: AnnotationView): string | undefined {
   return a.tags?.map((tag) => `#${tag}`).join(" ") || undefined;
 }
 
+/** Concurrent links may be stored on both threads (§2.5.8). */
+export function linkLine(a: AnnotationView): string | undefined {
+  const ids = new Set([...(a.links ?? []), ...(a.linkedFrom ?? [])]);
+  return ids.size ? `Linked to ${[...ids].sort().join(", ")}` : undefined;
+}
+
 /** A short summary, without the kind. */
 export function summary(a: AnnotationView): string {
   if (a.kind === "suggestion") return `→ ${oneLine(a.edit?.replacement ?? "") || "(delete)"}`;
@@ -134,6 +140,7 @@ export function eventActions(events: HistoryEvent[]): string[] {
   const replies = new Set(events.filter((e) => e.type === "create" && e.kind === "reply").map((e) => e.id));
   return events.map((e) => {
     if (e.type === "tag") return `${e.removed ? "untagged" : "tagged"} ${e.tag}`;
+    if (e.type === "link") return `${e.removed ? "unlinked" : "linked"} ${e.target}`;
     const verb =
       e.type === "create"
         ? (created[String(e.kind)] ?? "created")

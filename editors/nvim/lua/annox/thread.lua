@@ -214,6 +214,16 @@ local function thread_lines(a, bufnr)
     -- Tags are plain text even inside the Markdown float.
     table.insert(lines, (tags:gsub("([\\`*_{}%[%]()<>~])", "\\%1")))
   end
+  -- Concurrent links can be stored on both sides.
+  local linked = {}
+  for _, ids in ipairs({ a.links or {}, a.linkedFrom or {} }) do
+    for _, id in ipairs(ids) do
+      linked[id] = true
+    end
+  end
+  if next(linked) then
+    table.insert(lines, "Linked to " .. table.concat(vim.fn.sort(vim.tbl_keys(linked)), ", "))
+  end
   vim.list_extend(lines, escape_tildes(str(a.body)))
   -- A suggestion's 👍 is shown as its approval, above.
   local reacted = reactions_line(a, a.kind == "suggestion" and "👍" or nil)
@@ -432,6 +442,8 @@ local function event_action(e, replies)
     verb = create_verbs[e.kind] or "created"
   elseif e.type == "tag" then
     verb = (e.removed == true and "untagged " or "tagged ") .. tostring(e.tag)
+  elseif e.type == "link" then
+    verb = (e.removed == true and "unlinked " or "linked ") .. tostring(e.target)
   elseif e.type == "react" then
     local reaction = tostring(e.reaction)
     verb = (e.removed == true and "removed " .. reaction or "reacted " .. reaction)

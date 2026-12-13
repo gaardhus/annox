@@ -26,7 +26,7 @@ fn uri_param(params: &Value, name: &str) -> Result<Url, Failure> {
     Url::parse(str_param(params, name)?).map_err(|e| (INVALID_PARAMS, e.to_string()))
 }
 
-/// An optional list of strings, such as `tags`.
+/// An optional list of strings, such as `tags` or `links`.
 fn list_param(params: &Value, name: &str) -> Result<Vec<String>, Failure> {
     match params.get(name) {
         None | Some(Value::Null) => Ok(vec![]),
@@ -45,7 +45,7 @@ fn check_declared(ws: &Workspace, tags: &[String]) -> Result<(), Failure> {
     }
 }
 
-/// The failure for an error of a tag operation.
+/// The failure for an error of a tag or link operation.
 fn op_failure(e: std::io::Error) -> Failure {
     match e.kind() {
         std::io::ErrorKind::NotFound => (UNKNOWN_ANNOTATION, e.to_string()),
@@ -95,6 +95,8 @@ impl Server<'_> {
             "annox/restore" => self.m_simple(&params, "restore"),
             "annox/react" => self.m_react(&params),
             "annox/tag" => self.m_tag(&params),
+            "annox/link" => self.m_link(&params),
+            "annox/related" => self.m_related(&params),
             "annox/tags" => self.m_tags(&params),
             "annox/declareTag" => self.m_declare_tag(&params),
             "annox/moveDocument" => self.m_move_document(&params),
@@ -111,6 +113,7 @@ impl Server<'_> {
                 | "annox/history"
                 | "annox/commit"
                 | "annox/unread"
+                | "annox/related"
                 | "annox/tags"
                 // Declarations change no annotation or view (§5.3.1).
                 | "annox/declareTag"
@@ -239,7 +242,7 @@ impl Server<'_> {
         if kind == "suggestion" && replacement == Some(a.text.slice(start, end).as_str()) {
             return fail(INVALID_PARAMS, "the replacement equals the current text");
         }
-        let tags = list_param(params, "tags")?;
+        let (tags, links) = (list_param(params, "tags")?, list_param(params, "links")?);
         check_declared(&a.ws, &tags)?;
         let new = NewAnnotation {
             kind,
@@ -247,13 +250,14 @@ impl Server<'_> {
             end,
             body: params["body"].as_str(),
             tags: &tags,
+            links: &links,
             replacement,
             local: params["local"].as_bool().unwrap_or(false),
             reverts: None,
         };
         let event = ops::create_annotation(&a.ws, &a.index, &a.rel, &a.text, &new, &self.author(&a.ws));
         self.invalidate();
-        let event = event.map_err(io_failure)?;
+        let event = event.map_err(op_failure)?;
         self.view_of(&uri, &event.id)
     }
 
@@ -277,16 +281,25 @@ impl Server<'_> {
     fn m_publish(&self, params: &Value) -> Result<Value, Failure> {
         let ids: Vec<String> = serde_json::from_value(params["annotations"].clone())
             .map_err(|e| (INVALID_PARAMS, format!("annotations: {e}")))?;
-        let mut published = Vec::new();
-        for id in &ids {
-            let (uri, a) = self.locate(id)?;
-            let moved = ops::publish(&a.ws, &a.index, std::slice::from_ref(id), &self.author(&a.ws));
-            self.invalidate();
-            let moved = moved.map_err(io_failure)?;
-            if !moved.is_empty() {
-                published.push(self.view_of(&uri, id)?);
+        // Validate linked drafts together, even across documents. Passing
+        // them one at a time would make publishing depend on request order.
+        self.invalidate();
+        let mut batches = std::collections::BTreeMap::new();
+        let mut drafts = Vec::new();
+        for id in ids {
+            let (uri, a) = self.locate(&id)?;
+            if a.area(&id) == Area::Local {
+                let (_, batch) = batches.entry(a.ws.root.clone()).or_insert_with(|| (a, Vec::new()));
+                batch.push(id.clone());
+                drafts.push((uri, id));
             }
         }
+        for (a, batch) in batches.into_values() {
+            let moved = ops::publish(&a.ws, &a.index, &batch, &self.author(&a.ws));
+            self.invalidate();
+            moved.map_err(op_failure)?;
+        }
+        let published = drafts.iter().map(|(uri, id)| self.view_of(uri, id)).collect::<Result<Vec<_>, _>>()?;
         Ok(json!(published))
     }
 
@@ -378,6 +391,46 @@ impl Server<'_> {
         self.invalidate();
         result.map_err(op_failure)?;
         self.view_of(&uri, id)
+    }
+
+    fn m_link(&self, params: &Value) -> Result<Value, Failure> {
+        let id = str_param(params, "annotation")?;
+        let target = str_param(params, "target")?;
+        let removed = params["removed"].as_bool().unwrap_or(false);
+        let (uri, a) = self.locate(id)?;
+        let result = ops::link(&a.ws, &a.index, id, target, removed, &self.author(&a.ws));
+        self.invalidate();
+        result.map_err(op_failure)?;
+        self.view_of(&uri, id)
+    }
+
+    /// The threads linked to an annotation, each with its document and view
+    /// if it is a known comment or suggestion.
+    fn m_related(&self, params: &Value) -> Result<Value, Failure> {
+        let id = str_param(params, "annotation")?;
+        let (_, a) = self.locate(id)?;
+        let state = a.item(id).ok_or((INVALID_OPERATION, "replies have no links".to_owned()))?.state.clone();
+        let mut out = Vec::new();
+        let root = a.ws.root.canonicalize().ok();
+        for other in a.index.related(&state) {
+            let mut entry = json!({ "id": other });
+            let path = a.index.events.get(&other).and_then(|(_, loc)| {
+                let doc = a.index.canonical(&loc.document);
+                a.index.documents.get(doc)?.path.as_deref()
+            });
+            let uri = path
+                .and_then(|p| crate::workspace_file(&a.ws, root.as_deref()?, p))
+                .and_then(|file| Url::from_file_path(file).ok());
+            if let Some(uri) = uri {
+                let b = self.analyze(&uri).filter(|b| b.item(&other).is_some());
+                if let Some(view) = b.and_then(|b| views::view_by_id(&b, &other, self.encoding)) {
+                    entry["textDocument"] = json!({ "uri": uri });
+                    entry["annotation"] = view;
+                }
+            }
+            out.push(entry);
+        }
+        Ok(json!({ "annotations": out }))
     }
 
     fn m_tags(&self, params: &Value) -> Result<Value, Failure> {
@@ -571,6 +624,7 @@ impl Server<'_> {
                 end,
                 body: params["body"].as_str(),
                 tags: &[],
+                links: &[],
                 replacement: Some(&item.target.selectors.quote.exact),
                 local: a.index.events.get(id).is_some_and(|(_, loc)| loc.area == Area::Local),
                 reverts: Some(id),

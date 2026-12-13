@@ -14,6 +14,7 @@ import {
   isOrphaned,
   isUnread,
   key,
+  linkLine,
   rangeOf,
   tagLine,
 } from "./store.ts";
@@ -279,7 +280,7 @@ export class Threads implements vscode.Disposable {
     else if (a.kind === "comment" && !a.tags?.length) lines.push("*(highlight)*");
     const md = markdown(lines.join("\n\n"));
     // Tags are plain text, even when they contain Markdown punctuation.
-    for (const line of [tagLine(a)]) {
+    for (const line of [tagLine(a), linkLine(a)]) {
       if (!line) continue;
       if (md.value) md.appendMarkdown("\n\n");
       md.appendText(line);

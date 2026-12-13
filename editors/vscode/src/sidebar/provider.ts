@@ -17,6 +17,7 @@ import {
   isOrphaned,
   isUnread,
   key,
+  linkLine,
   oneLine,
   rangeOf,
   reactionsLine,
@@ -75,7 +76,7 @@ function actions(a: AnnotationView, store: Store): Action[] {
 
 function notes(a: AnnotationView, store: Store): string[] {
   const out = store.revertLinks(a).map((l) => l.replace(/\*/g, ""));
-  for (const line of [tagLine(a)]) {
+  for (const line of [tagLine(a), linkLine(a)]) {
     if (line) out.push(line);
   }
   if (a.status !== "open") return out;

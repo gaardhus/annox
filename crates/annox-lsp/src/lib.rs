@@ -943,6 +943,16 @@ pub(crate) fn fingerprint(root: &Path) -> Vec<(String, u64, std::time::SystemTim
     out
 }
 
+/// Document paths from event history can come from other authors. Keep the
+/// original URI for open buffers, but check where the file actually leads.
+fn workspace_file(ws: &Workspace, canonical_root: &Path, path: &str) -> Option<PathBuf> {
+    if !Path::new(path).components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+        return None;
+    }
+    let file = ws.root.join(path);
+    (file.canonicalize().ok()?.starts_with(canonical_root) && file.is_file()).then_some(file)
+}
+
 fn parse<T: serde::de::DeserializeOwned>(params: Value) -> Result<T, Failure> {
     serde_json::from_value(params).map_err(|e| (INVALID_PARAMS, e.to_string()))
 }

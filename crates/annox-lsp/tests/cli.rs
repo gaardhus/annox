@@ -667,8 +667,10 @@ fn unread_is_kept_per_reader() {
     assert_eq!(agent[0]["replies"][0]["unread"], true);
 
     // Metadata alone never puts a thread back in the other reader's inbox.
+    let other = id(&as_ada(&["highlight", "paper.md", "--quote", "prove"]));
     annox(dir.path(), &["tags", "--declare", "question"]);
     annox(dir.path(), &["tag", &comment, "question"]);
+    annox(dir.path(), &["link", &other, &comment]);
     assert_eq!(unread(me), serde_json::json!([]));
 
     // Resolved threads with news are still listed.
@@ -1067,4 +1069,91 @@ fn tags_must_be_declared_and_filter_lists() {
     assert!(text(d, &["tags"]).contains("question  1 thread  not declared"), "{}", text(d, &["tags"]));
     let history = annox(d, &["history", &c]);
     assert_eq!(history.as_array().unwrap().iter().filter(|e| e["type"] == "tag").count(), 3);
+}
+
+#[test]
+fn links_relate_threads_both_ways() {
+    let dir = setup(DOC);
+    let d = dir.path();
+    let a = id(&annox(d, &["comment", "paper.md", "--quote", "Section 3", "--body", "Which one?"]));
+    let r = id(&annox(d, &["reply", &a, "--body", "The third."]));
+    let b = id(&annox(d, &["comment", "paper.md", "--quote", "tight.\nThe", "--body", "Same point as above."]));
+    let c = id(&annox(d, &["comment", "paper.md", "--quote", "teh", "--body", "Typo", "--link", &a]));
+
+    assert!(error(d, &["link", &a, &a]).contains("itself"));
+    assert!(error(d, &["link", &a, &r]).contains("is a reply"));
+    assert!(error(d, &["link", &a, "01926d3a-0000-7000-8000-000000000000"]).contains("unknown annotation"));
+    assert_eq!(annox(d, &["link", &b, &a])["changed"], true);
+    assert_eq!(annox(d, &["link", &a, &b])["changed"], false, "already linked from the other side");
+
+    let show = annox(d, &["show", &a]);
+    assert_eq!(show["linked"], serde_json::json!([b.clone(), c.clone()]));
+    assert_eq!(annox(d, &["show", &b])["linked"], serde_json::json!([a.clone()]));
+    let linked: Vec<Value> = annox(d, &["list", "--linked", &a]).as_array().unwrap().clone();
+    assert_eq!(linked.iter().map(|t| t["id"].clone()).collect::<Vec<_>>(), [b.clone(), c.clone()]);
+    assert!(text(d, &["show", &b]).contains(&format!("linked to {a}")));
+
+    // Unlinking from the side that doesn't hold the link removes it.
+    assert_eq!(annox(d, &["link", &a, &b, "--remove"])["changed"], true);
+    assert!(annox(d, &["show", &b]).get("linked").is_none());
+    // Deleted sources are hidden unless explicitly requested.
+    annox(d, &["delete", &c]);
+    assert!(annox(d, &["show", &a]).get("linked").is_none());
+    assert_eq!(annox(d, &["list", "--linked", &a]), serde_json::json!([]));
+    assert_eq!(annox(d, &["list", "--all", "--linked", &a])[0]["id"], c);
+}
+
+#[test]
+fn links_to_drafts_stay_local_in_both_directions() {
+    let dir = setup(DOC);
+    let d = dir.path();
+    let shared = id(&annox(d, &["highlight", "paper.md", "--quote", "teh"]));
+    let draft = id(&annox(d, &["highlight", "paper.md", "--quote", "Section 3", "--local"]));
+    assert!(error(d, &["highlight", "paper.md", "--quote", "prove", "--link", &draft]).contains("local draft"));
+    for (from, to) in [(&shared, &draft), (&draft, &shared)] {
+        annox(d, &["link", from, to]);
+        assert_eq!(annox(d, &["show", &shared])["linked"], serde_json::json!([draft]));
+        assert_eq!(annox(d, &["show", &draft])["linked"], serde_json::json!([shared]));
+        annox(d, &["link", to, from, "--remove"]);
+        assert!(annox(d, &["show", &shared]).get("linked").is_none());
+    }
+    let ws = annox_core::storage::Workspace::find(d).unwrap();
+    let index = annox_core::storage::Index::read(&ws);
+    let public: Vec<_> =
+        index.events.values().filter(|(_, loc)| loc.area == annox_core::storage::Area::Shared).collect();
+    assert_eq!(public.len(), 1);
+    assert_eq!(public[0].0.id, shared);
+}
+
+#[test]
+fn a_shared_link_to_a_draft_from_another_client_can_be_removed() {
+    use annox_core::event::Event;
+    use annox_core::storage::{Index, Workspace};
+    let dir = setup(DOC);
+    let d = dir.path();
+    let shared = id(&annox(d, &["highlight", "paper.md", "--quote", "teh"]));
+    let draft = id(&annox(d, &["highlight", "paper.md", "--quote", "Section 3", "--local"]));
+    // What a client that ignores §5.11 would write: the link on the shared side.
+    let ws = Workspace::find(d).unwrap();
+    let folder = Index::read(&ws).events[&shared].1.folder.clone();
+    let link = Event {
+        id: annox_core::new_id(),
+        annotation: Some(shared.clone()),
+        document: None,
+        after: vec![shared.clone()],
+        kind: "link".into(),
+        author: serde_json::json!({ "id": "urn:test:other" }),
+        time: Event::now(),
+        fields: serde_json::Map::from_iter([("target".into(), serde_json::json!(draft))]),
+    };
+    ws.write_event(&folder, &link).unwrap();
+    assert_eq!(annox(d, &["show", &shared])["linked"], serde_json::json!([draft]));
+
+    assert_eq!(annox(d, &["link", &draft, &shared, "--remove"])["changed"], true);
+    assert!(annox(d, &["show", &shared]).get("linked").is_none());
+    // Adding one back still goes on the draft.
+    annox(d, &["link", &shared, &draft]);
+    let index = Index::read(&ws);
+    let on_draft = index.events.values().filter(|(e, _)| e.annotation.as_deref() == Some(draft.as_str()));
+    assert_eq!(on_draft.filter(|(e, _)| e.kind == "link").count(), 1);
 }
