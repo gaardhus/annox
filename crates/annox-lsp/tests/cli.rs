@@ -366,6 +366,13 @@ fn list_filters() {
     assert_eq!(ids(&["list", "--author", "urn:test:agent", "--kind", "comment"]), vec![c.clone()]);
     assert_eq!(ids(&["list", "--not-author", "urn:test:agent"]), vec![theirs.clone()]);
     assert_eq!(ids(&["list", "--author", "urn:test:user", "--author", "urn:test:agent", "--kind", "comment"]).len(), 2);
+    // Everything here was created today, so the dates only separate past from future.
+    assert_eq!(ids(&["list", "--since", "2000-01-01"]).len(), 3);
+    assert!(ids(&["list", "--since", "2999-01-01"]).is_empty());
+    assert_eq!(ids(&["list", "--until", "2999-01-01"]).len(), 3);
+    assert!(ids(&["list", "--until", "2000-01-01T00:00:00Z"]).is_empty());
+    assert!(error(dir.path(), &["list", "--since", "yesterday"]).contains("isn't a UTC date"));
+    assert!(error(dir.path(), &["list", "--until", "2026-13-01"]).contains("isn't a UTC date"));
     annox(dir.path(), &["delete", &theirs]);
     assert!(error(dir.path(), &["list", "--kind", "reply"]).contains("invalid value"));
 

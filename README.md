@@ -166,6 +166,7 @@ annox tag COMMENT_ID proof
 annox link COMMENT_ID SUGGESTION_ID       # shows on both threads
 annox list --tag proof                    # threads with that tag
 annox list --linked COMMENT_ID            # threads linked to that one
+annox list --author urn:agent:claude --since 2026-09-01   # by author, created from that UTC day on (--until too)
 ```
 
 To keep track of a workspace:

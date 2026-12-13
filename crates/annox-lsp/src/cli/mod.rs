@@ -27,7 +27,7 @@ mod split;
 mod watch;
 
 use args::Cli;
-pub use args::{Author, Command, Filter, Lines, Meta, MoveTo, Quote, Watch};
+pub use args::{Author, Command, Filter, Lines, Meta, MoveTo, Quote, Watch, When};
 use blame::blame;
 use commit::commit;
 pub use commit::commit_workspace;
@@ -530,10 +530,13 @@ impl Filter {
     fn matches_state(&self, state: &Value) -> bool {
         let author = state["author"]["id"].as_str().unwrap_or_default();
         let tags = state["tags"].as_array();
+        let created = state["created"].as_str().unwrap_or_default();
         self.kind.as_ref().is_none_or(|k| state["kind"] == json!(k))
             && self.tag.iter().all(|t| tags.is_some_and(|tags| tags.iter().any(|x| x == t)))
             && (self.author.is_empty() || self.author.iter().any(|a| a == author))
             && !self.not_author.iter().any(|a| a == author)
+            && self.since.as_ref().is_none_or(|w| w.created_since(created))
+            && self.until.as_ref().is_none_or(|w| w.created_until(created))
     }
 }
 

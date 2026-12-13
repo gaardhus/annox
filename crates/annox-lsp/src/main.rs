@@ -21,6 +21,8 @@ struct Cli {
     json: bool,
 }
 
+// Parsed once per run, so the size of the largest variant doesn't matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
     #[command(flatten)]

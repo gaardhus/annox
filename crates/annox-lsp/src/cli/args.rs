@@ -362,6 +362,12 @@ pub struct Filter {
     /// Only annotations with these tags, all of them (repeatable or comma-separated)
     #[arg(long, value_name = "TAG", value_delimiter = ',')]
     pub(super) tag: Vec<String>,
+    /// Only annotations created on or after this UTC date (YYYY-MM-DD) or timestamp (YYYY-MM-DDTHH:MM:SSZ)
+    #[arg(long, value_name = "WHEN")]
+    pub(super) since: Option<When>,
+    /// Only annotations created on or before this UTC date (the whole day) or timestamp
+    #[arg(long, value_name = "WHEN")]
+    pub(super) until: Option<When>,
     /// Only threads linked to this annotation id, in either direction
     #[arg(long, value_name = "ID")]
     pub(super) linked: Option<String>,
@@ -381,6 +387,54 @@ pub struct Filter {
     /// the end
     #[arg(long, value_name = "N[,M]", requires = "file", conflicts_with = "quote")]
     pub(super) lines: Option<Lines>,
+}
+
+/// A UTC date or timestamp to compare `created` with. Both forms are
+/// fixed-width, so comparing them as strings orders them in time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct When(String);
+
+impl When {
+    /// Whether `created` is on or after this moment (for `--since`).
+    pub fn created_since(&self, created: &str) -> bool {
+        created >= self.0.as_str()
+    }
+
+    /// Whether `created` is on or before this moment, a date covering its whole day (for `--until`).
+    pub fn created_until(&self, created: &str) -> bool {
+        let n = self.0.len().min(created.len());
+        created.get(..n).is_some_and(|c| c <= self.0.as_str())
+    }
+}
+
+impl std::str::FromStr for When {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<When, String> {
+        let bad = || format!("{s:?} isn't a UTC date (2026-09-28) or timestamp (2026-09-28T14:33:00Z)");
+        let b = s.as_bytes();
+        let digits = |r: std::ops::Range<usize>| b[r].iter().all(u8::is_ascii_digit);
+        let num = |r: std::ops::Range<usize>| s[r].parse::<u32>().unwrap_or(0);
+        if !s.is_ascii() || !matches!(b.len(), 10 | 20) {
+            return Err(bad());
+        }
+        let date = digits(0..4) && b[4] == b'-' && digits(5..7) && b[7] == b'-' && digits(8..10);
+        let time = b.len() == 10
+            || (b[10] == b'T'
+                && digits(11..13)
+                && b[13] == b':'
+                && digits(14..16)
+                && b[16] == b':'
+                && digits(17..19)
+                && b[19] == b'Z'
+                && num(11..13) < 24
+                && num(14..16) < 60
+                && num(17..19) < 61);
+        if !(date && time && (1..=12).contains(&num(5..7)) && (1..=31).contains(&num(8..10))) {
+            return Err(bad());
+        }
+        Ok(When(s.to_owned()))
+    }
 }
 
 /// A range of lines, numbered from 1: `N`, `N,M`, or `N,` for line N to the
