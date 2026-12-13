@@ -68,6 +68,25 @@ def test_tasks():
         task("reply", comment["id"] + "\nAnswer.\n")
         task("highlight selection")
         task("suggest replacement", "--new text\n")
+        # Tags: a new one is declared on the way, with a description.
+        task("tag thread", comment["id"] + "\n#lemma\nCites a lemma\n")
+        tags = json.loads(run("annox", "tags", "--json"))
+        assert tags["declared"]["lemma"]["description"] == "Cites a lemma", tags
+        task("tag thread", comment["id"] + "\n-lemma\n")
+        task("tag thread", comment["id"] + "\nlemma\n")
+        task("tag thread", "nope\nlemma\n", success=False)
+        [tagged] = json.loads(run("annox", "list", "--json", "--tag", "lemma"))
+        assert tagged["id"] == comment["id"]
+
+        # Links, to the highlight, then away again.
+        highlight = next(
+            a for a in json.loads(run("annox", "list", "--json")) if a["body"] is None
+        )
+        task("link threads", f"{comment['id']}\n{highlight['id']}\n")
+        assert highlight["id"] in task("linked threads", comment["id"] + "\n")
+        task("link threads", f"{highlight['id']}\n-{comment['id']}\n")
+        assert json.loads(run("annox", "list", "--json", "--linked", comment["id"])) == []
+
         listing = task("list annotations")
         for text in [quote, "Answer.", "--new text", "highlighted"]:
             assert text in listing, listing

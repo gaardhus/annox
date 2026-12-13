@@ -41,6 +41,33 @@
     "command": "annox list \"$document\" && printf 'Annotation ID> ' && IFS= read -r id && test -n \"$id\" && printf 'Reply> ' && IFS= read -r body && test -n \"$body\" && annox reply \"$id\" --body=\"$body\""
   },
   {
+    "label": "annox: tag thread",
+    "shell": { "program": "sh" },
+    "show_command": false,
+    "cwd": "$ZED_DIRNAME",
+    "save": "current",
+    "env": { "document": "$ZED_FILE" },
+    "command": "annox list \"$document\" && annox tags && printf 'Annotation ID> ' && IFS= read -r id && test -n \"$id\" && printf 'Tag (-TAG removes it)> ' && IFS= read -r tag && tag=${tag#\\#} && test -n \"$tag\" && case \"$tag\" in -*) annox tag \"$id\" \"${tag#-}\" --remove ;; *) out=$(annox tag \"$id\" \"$tag\" 2>&1) && echo \"$out\" || case \"$out\" in *\"isn't declared\"*) printf '#%s is new. Describe it to declare it for the workspace (Ctrl+C cancels)> ' \"$tag\" && IFS= read -r description && annox tags --declare \"$tag\" ${description:+--description=\"$description\"} && annox tag \"$id\" \"$tag\" ;; *) echo \"$out\" >&2; false ;; esac ;; esac"
+  },
+  {
+    "label": "annox: link threads",
+    "shell": { "program": "sh" },
+    "show_command": false,
+    "cwd": "$ZED_DIRNAME",
+    "save": "current",
+    "env": { "document": "$ZED_FILE" },
+    "command": "annox list && printf 'Annotation ID> ' && IFS= read -r id && test -n \"$id\" && printf 'Link to ID (-ID unlinks)> ' && IFS= read -r target && test -n \"$target\" && case \"$target\" in -*) annox link \"$id\" \"${target#-}\" --remove ;; *) annox link \"$id\" \"$target\" ;; esac"
+  },
+  {
+    "label": "annox: linked threads",
+    "shell": { "program": "sh" },
+    "show_command": false,
+    "cwd": "$ZED_DIRNAME",
+    "save": "current",
+    "env": { "document": "$ZED_FILE" },
+    "command": "annox list \"$document\" && printf 'Annotation ID> ' && IFS= read -r id && test -n \"$id\" && annox list --linked \"$id\""
+  },
+  {
     "label": "annox: commit annotations",
     "shell": { "program": "sh" },
     "show_command": false,

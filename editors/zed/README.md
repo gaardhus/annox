@@ -49,6 +49,8 @@ Select a unique passage, run `task: spawn`, and search for `annox`. Choose **com
 
 **List annotations** shows the file’s open threads. **Reply** lists them and prompts for an ID and a message. **Commit annotations** previews the workspace’s pending annotation events and asks for confirmation.
 
+**Tag thread** lists the file’s threads and the workspace’s declared tags, then prompts for an ID and a tag. Type `-TAG` to remove a tag. A tag that isn’t declared yet is declared in `.annox/annox.json` first, after asking for a description. **Link threads** lists the threads of every file and prompts for two IDs to link, or `-ID` as the second to unlink them. **Linked threads** prompts for an ID and lists the threads linked to it, in any file. Hover shows a thread’s tags and how many threads are linked to it.
+
 For shortcuts, add an entry like this to [keymap.json](https://zed.dev/docs/tasks#custom-keybindings):
 
 ```json
