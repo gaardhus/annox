@@ -273,6 +273,13 @@ annox-demo {
     0 24px 48px -32px rgb(31 41 55 / 0.35);
   border-radius: 10px;
 }
+/* Holds the demo's space until its script defines the element, so the page below doesn't jump. */
+annox-demo:not(:defined) {
+  display: block;
+  height: 40rem;
+  border: 1px solid var(--line);
+  background: var(--page);
+}
 
 .agents ul {
   display: flex;
