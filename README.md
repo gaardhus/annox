@@ -33,27 +33,9 @@ To try it, [`examples/`](examples/) has two documents, already reviewed by two a
 
 Editors talk to one server, and the CLI and agents work on the files directly:
 
-```mermaid
-flowchart LR
-  subgraph editors [Editors]
-    direction TB
-    nvim[Neovim plugin]
-    vscode[VS Code extension]
-    zed[Zed extension]
-    other[Any LSP editor]
-  end
-  subgraph tools [Scripts and agents]
-    direction TB
-    cli[annox CLI]
-    mcp[annox mcp]
-  end
-  editors -->|"LSP + annox/* (§6)"| lsp[annox lsp]
-  lsp -->|events| store[(".annox/ (§5)")]
-  tools -->|events| store
-  store <-->|commit, pull| git[(git remote)]
-  lsp <-->|"WebSocket (§7)"| hub[annox hub]
-  hub <--> peers[Collaborators' servers]
-```
+<p align="center">
+  <img src="assets/annox-architecture.svg" alt="Editors connect to annox lsp (§6). The server, CLI and annox mcp write events to .annox/ (§5). Share them through git or sync servers live over WebSocket via annox hub (§7)." width="972">
+</p>
 
 A Rust reference implementation lives in [`crates/`](crates/). It covers every section:
 

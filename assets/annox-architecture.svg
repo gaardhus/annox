@@ -1,0 +1,163 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 332" width="972" height="332" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">How the annox reference implementation fits together</title>
+  <desc id="arch-desc">Neovim, VS Code, Zed and other LSP editors connect to annox lsp using LSP and annox extensions (§6). The server, the CLI and annox mcp write events to .annox/ (§5). Collaborators can share events through a git remote. Their servers can also sync live through annox hub over WebSocket (§7).</desc>
+  <style>
+    text { font-family: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; fill: #1f2937; }
+    .h { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+    .s { font-size: 12px; fill: #5b6474; }
+    .mono { font-family: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
+    .b { font-weight: 600; }
+    .panel { fill: #ffffff; stroke: #d4d8e1; }
+    .inset { fill: #f5f6f9; stroke: #d4d8e1; }
+    .soft { fill: #6366f1; fill-opacity: 0.08; stroke: #6366f1; stroke-opacity: 0.35; }
+    .rule { stroke: #e3e6ec; }
+    .accent { fill: #6366f1; }
+    .green { fill: #16a34a; }
+    .on-accent { fill: #ffffff; }
+    .icon { fill: none; stroke: #ffffff; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .flow { stroke: #6366f1; stroke-width: 2; fill: none; }
+    .bar { stroke: #c3c8d2; }
+    .bar-on { stroke: #8a92a3; }
+    .mark { fill: #facc15; fill-opacity: 0.45; }
+    .mark-line { stroke: #ca8a04; }
+    .sug { fill: #6366f1; fill-opacity: 0.22; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e8eaf0; }
+      .s { fill: #9aa3b5; }
+      .panel { fill: #1b1f27; stroke: #2f3542; }
+      .inset { fill: #12151c; stroke: #2f3542; }
+      .soft { fill: #8b8ff7; fill-opacity: 0.1; stroke: #8b8ff7; stroke-opacity: 0.4; }
+      .rule { stroke: #2f3542; }
+      .accent { fill: #8b8ff7; }
+      .green { fill: #4ade80; }
+      .on-accent { fill: #12151c; }
+      .icon { stroke: #12151c; }
+      .flow { stroke: #8b8ff7; }
+      .bar { stroke: #4a5160; }
+      .bar-on { stroke: #9aa3b5; }
+      .mark-line { stroke: #facc15; }
+      .sug { fill: #8b8ff7; fill-opacity: 0.3; }
+    }
+  </style>
+  <defs>
+    <marker id="arch-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="accent" d="M0 0L10 5L0 10z"/>
+    </marker>
+  </defs>
+
+  <!-- Editors -->
+  <g>
+    <rect class="panel" x="8" y="12" width="200" height="308" rx="12"/>
+    <circle class="accent" cx="36" cy="40" r="13"/>
+    <path class="icon" d="M29 34h14v10H29z M36 44v3 M32 47h8"/>
+    <text class="h" x="58" y="46">Editors</text>
+    <rect class="inset" x="24" y="68" width="168" height="92" rx="6"/>
+    <rect class="mark" x="31" y="93" width="70" height="17" rx="3"/>
+    <rect class="mark" x="31" y="111" width="96" height="18" rx="3"/>
+    <path class="mark-line" d="M31 128H127" stroke-width="2"/>
+    <rect class="sug" x="85" y="130" width="62" height="17" rx="3"/>
+    <path class="flow" d="M85 146H147"/>
+    <g stroke-width="6" stroke-linecap="round">
+      <path class="bar" d="M38 84H176 M110 102H176 M136 120H176 M38 138H76 M156 138H176"/>
+      <path class="bar-on" d="M38 102H94 M38 120H120 M92 138H140"/>
+    </g>
+    <text x="24" y="191">Neovim plugin</text>
+    <text x="24" y="225">VS Code extension</text>
+    <text x="24" y="259">Zed extension</text>
+    <text x="24" y="293">Any LSP editor</text>
+    <path class="rule" d="M24 203H192 M24 237H192 M24 271H192"/>
+  </g>
+
+  <!-- File access and git -->
+  <g>
+    <rect class="panel" x="260" y="12" width="200" height="130" rx="12"/>
+    <circle class="accent" cx="288" cy="40" r="13"/>
+    <path class="icon" d="M282 35l5 5-5 5 M289 45h6"/>
+    <text class="h" x="310" y="46">Scripts &amp; agents</text>
+    <rect class="soft" x="276" y="64" width="168" height="28" rx="7"/>
+    <rect class="soft" x="276" y="98" width="168" height="28" rx="7"/>
+    <text class="mono b" x="360" y="82" text-anchor="middle">annox CLI</text>
+    <text class="mono b" x="360" y="116" text-anchor="middle">annox mcp</text>
+  </g>
+  <g>
+    <rect class="panel" x="512" y="12" width="200" height="130" rx="12"/>
+    <circle class="accent" cx="540" cy="40" r="13"/>
+    <path class="icon" d="M533 35h5l2 2h7v9h-14z"/>
+    <text class="h" x="562" y="46">Event files</text>
+    <text class="s" x="696" y="45" text-anchor="end">§5</text>
+    <rect class="inset" x="528" y="64" width="168" height="62" rx="6"/>
+    <text class="mono b" x="540" y="82">.annox/</text>
+    <text class="mono s" x="556" y="100">paper.md~…/</text>
+    <text class="mono" x="540" y="118"><tspan class="accent b">+</tspan><tspan x="572">0192f2b7-….json</tspan></text>
+  </g>
+  <g>
+    <rect class="panel" x="764" y="12" width="200" height="130" rx="12"/>
+    <circle class="accent" cx="792" cy="40" r="13"/>
+    <g class="icon">
+      <circle cx="788" cy="35" r="2"/>
+      <circle cx="788" cy="46" r="2"/>
+      <circle cx="797" cy="36" r="2"/>
+      <path d="M788 37v7 M797 38c0 5-9 1-9 6"/>
+    </g>
+    <text class="h" x="814" y="46">Git remote</text>
+    <path class="flow" d="M790 84H938 M822 84c16 0 12-14 28-14h28c16 0 12 14 28 14"/>
+    <g class="accent">
+      <circle cx="790" cy="84" r="5"/>
+      <circle cx="822" cy="84" r="5"/>
+      <circle cx="864" cy="84" r="5"/>
+      <circle cx="906" cy="84" r="5"/>
+      <circle cx="938" cy="84" r="5"/>
+      <circle class="green" cx="864" cy="70" r="5"/>
+    </g>
+    <text class="s" x="864" y="118" text-anchor="middle">Commit, push and pull</text>
+  </g>
+
+  <!-- Editor protocol and live sync -->
+  <g>
+    <rect class="panel" x="260" y="190" width="200" height="130" rx="12"/>
+    <circle class="accent" cx="288" cy="218" r="13"/>
+    <path class="icon" d="M281 212h14v5h-14z M281 220h14v5h-14z M284 214.5h1 M284 222.5h1"/>
+    <text class="h" x="310" y="224">Language server</text>
+    <rect class="soft" x="276" y="242" width="168" height="32" rx="7"/>
+    <text class="mono b" x="360" y="262" text-anchor="middle">annox lsp</text>
+    <text class="s" x="360" y="299" text-anchor="middle">LSP + annox/* (§6)</text>
+  </g>
+  <g>
+    <rect class="panel" x="512" y="190" width="200" height="130" rx="12"/>
+    <circle class="accent" cx="540" cy="218" r="13"/>
+    <path class="icon" d="M533 215h14l-4-4 M547 221h-14l4 4"/>
+    <text class="h" x="562" y="224">Sync hub</text>
+    <rect class="soft" x="528" y="242" width="168" height="32" rx="7"/>
+    <text class="mono b" x="612" y="262" text-anchor="middle">annox hub</text>
+    <text class="s" x="612" y="299" text-anchor="middle">WebSocket (§7)</text>
+  </g>
+  <g>
+    <rect class="panel" x="764" y="190" width="200" height="130" rx="12"/>
+    <circle class="accent" cx="792" cy="218" r="13"/>
+    <g class="icon">
+      <circle cx="790" cy="215" r="3"/>
+      <path d="M784 224q0-4 6-4t6 4 M796 212q5 3 0 6 M798 220q3 1 3 4"/>
+    </g>
+    <text class="h" x="814" y="224">Collaborators</text>
+    <rect class="soft" x="780" y="242" width="168" height="28" rx="7"/>
+    <rect class="soft" x="780" y="276" width="168" height="28" rx="7"/>
+    <circle class="accent" cx="798" cy="256" r="9"/>
+    <circle class="green" cx="798" cy="290" r="9"/>
+    <text class="b on-accent" x="798" y="260.5" text-anchor="middle">A</text>
+    <text class="b on-accent" x="798" y="294.5" text-anchor="middle">B</text>
+    <text x="816" y="260.5">Ada’s server</text>
+    <text x="816" y="294.5">Ben’s server</text>
+  </g>
+
+  <!-- Both local writers feed the same event directory. Only the server connects to the hub. -->
+  <g class="flow" marker-end="url(#arch-arrow)">
+    <path d="M214 255H252"/>
+    <path d="M466 77H504"/>
+    <path d="M360 184v-7q0-7 7-7H605q7 0 7-7v-13"/>
+    <path d="M720 77H756" marker-start="url(#arch-arrow)"/>
+    <path d="M468 255H504" marker-start="url(#arch-arrow)"/>
+    <path d="M720 255H756" marker-start="url(#arch-arrow)"/>
+  </g>
+  <text class="s" x="486" y="66" text-anchor="middle">events</text>
+  <text class="s" x="486" y="159" text-anchor="middle">events</text>
+</svg>
