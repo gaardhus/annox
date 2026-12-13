@@ -40,6 +40,21 @@ fn actions(c: &mut Client, doc: &Value, selection: Value) -> Value {
 }
 
 #[test]
+fn server_commands_do_not_shadow_vscode_extension_commands() {
+    // vscode-languageclient registers every advertised command in the extension host.
+    let manifest: Value = serde_json::from_str(include_str!("../../../editors/vscode/package.json")).unwrap();
+    for entry in manifest["contributes"]["commands"].as_array().unwrap() {
+        let id = entry["command"].as_str().unwrap();
+        assert!(!id.starts_with("annox.lsp."), "VS Code command in server namespace: {id}");
+    }
+    let (client, init) = Client::start(json!({"capabilities":{"experimental":{"annox":{}}}}));
+    for id in init["capabilities"]["executeCommandProvider"]["commands"].as_array().unwrap() {
+        assert!(id.as_str().unwrap().starts_with("annox.lsp."), "unexpected server command: {id}");
+    }
+    client.shutdown();
+}
+
+#[test]
 fn hints_group_at_utf16_end_and_count_only_visible_replies() {
     let (_dir, mut c, doc) = setup();
     let root = c.call(
@@ -65,7 +80,7 @@ fn hints_group_at_utf16_end_and_count_only_visible_replies() {
     assert!(tooltip.contains("Question · 1 reply") && tooltip.contains("See appendix.") && !tooltip.contains("Gone"));
     assert!(tooltip.contains("- The wiki\n+ Our docs"));
     assert_eq!(c.call("textDocument/inlayHint", json!({"textDocument":doc,"range":range(0,10)})), json!([]));
-    c.call("workspace/executeCommand", json!({"command":"annox.resolve","arguments":[{"annotation":root["id"]}]}));
+    c.call("workspace/executeCommand", json!({"command":"annox.lsp.resolve","arguments":[{"annotation":root["id"]}]}));
     assert_eq!(c.call("textDocument/inlayHint", params)[0]["label"], "1 suggestion");
     c.shutdown();
 }
@@ -74,7 +89,7 @@ fn hints_group_at_utf16_end_and_count_only_visible_replies() {
 fn highlight_checks_version_and_symbols_follow_the_buffer_then_disk() {
     let (_dir, mut c, doc) = setup();
     let highlight = actions(&mut c, &doc, range(7, 11))[0]["command"].clone();
-    assert_eq!(highlight["command"], "annox.highlight");
+    assert_eq!(highlight["command"], "annox.lsp.highlight");
     c.call("workspace/executeCommand", highlight.clone());
     c.notify(
         "textDocument/didChange",
@@ -97,14 +112,14 @@ fn highlight_checks_version_and_symbols_follow_the_buffer_then_disk() {
 fn approve_and_remove_without_accepting() {
     let (_dir, mut c, doc) = setup();
     c.call("annox/create", json!({"textDocument":doc,"range":range(7,11),"kind":"suggestion","replacement":"guide"}));
-    for command in ["annox.approve", "annox.removeApproval"] {
+    for command in ["annox.lsp.approve", "annox.lsp.removeApproval"] {
         let options = actions(&mut c, &doc, range(8, 8));
         let action = options.as_array().unwrap().iter().find(|a| a["command"]["command"] == command).unwrap();
         c.call("workspace/executeCommand", action["command"].clone());
         let hover = c.call("textDocument/hover", json!({"textDocument":doc,"position":range(8,8)["start"]}));
         assert_eq!(
             hover["contents"]["value"].as_str().unwrap().contains("approved by Ada"),
-            command == "annox.approve"
+            command == "annox.lsp.approve"
         );
     }
     c.notify(
@@ -115,7 +130,7 @@ fn approve_and_remove_without_accepting() {
     let hover = c.call("textDocument/hover", json!({"textDocument":doc,"position":range(8,8)["start"]}));
     let md = hover["contents"]["value"].as_str().unwrap();
     assert!(md.contains("stale") && md.contains("> site") && md.contains("- wiki\n+ guide"), "{md}");
-    assert!(!actions(&mut c, &doc, range(8, 8)).to_string().contains("annox.approve"));
+    assert!(!actions(&mut c, &doc, range(8, 8)).to_string().contains("annox.lsp.approve"));
     c.shutdown();
 }
 
@@ -141,7 +156,10 @@ fn hints_at_end_of_file_and_symbols_refresh_when_threads_close() {
     let request = json!({"textDocument":doc,"range":range(0,9)});
     assert_eq!(c.call("textDocument/inlayHint", request.clone())[0]["label"], "1 comment");
     assert_eq!(c.call("workspace/symbol", json!({"query":""}))[0]["name"], "Comment · Ada · End");
-    c.call("workspace/executeCommand", json!({"command":"annox.resolve","arguments":[{"annotation":thread["id"]}]}));
+    c.call(
+        "workspace/executeCommand",
+        json!({"command":"annox.lsp.resolve","arguments":[{"annotation":thread["id"]}]}),
+    );
     assert_eq!(c.call("workspace/symbol", json!({"query":""})), json!([]));
     assert_eq!(c.call("textDocument/inlayHint", request), json!([]));
     c.shutdown();

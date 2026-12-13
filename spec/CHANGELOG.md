@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Protocol (§6.5.3, D55).** All server command IDs now start with `annox.lsp.`. Clients that hardcode IDs must update them. For example, `annox.accept` becomes `annox.lsp.accept`.
 - **Protocol (§6.2, §6.5).** Plain LSP clients can show inlay counts, navigate open annotations through workspace symbols, highlight selections and add or remove suggestion approvals. Hover includes labels, reply counts and the current text of stale suggestions. The `inlayHints` option controls the hint provider. Diagnostics support `full`, `compact` and `off` alongside the existing booleans.
 - **Storage (§5.13).** Read state that is damaged keeps its readable entries and is copied aside before it's replaced, instead of counting as empty. An incompatible change to the file gets a new name rather than a new `version`, so any other `version` is damage (D53).
 - **Storage (§5.13).** Writers of read state should hold a lock while they re-read, merge and replace the file, since merging alone doesn't stop two writers from losing each other's marks.
@@ -12,7 +13,7 @@
 - **Anchoring (§3.7.2), suggestions (§4.2, §4.3.5).** A new step 6 finds a quote whose text was edited between its unchanged prefix and suffix, and orphaned is now step 7. Suggestions found by step 6 are stale. Accepting a suggestion re-anchors the open comments whose text it changed (D47).
 - **Data model (§2.4), suggestions (§4.3.4), protocol (§6.6.2).** An accepted suggestion is undone by a new suggestion that restores its original text, found with the applied-text search. Its `create` event carries an optional `reverts` id linking it to the original. `annox/revert` creates it, or reuses an open one, and with `accept` applies it. It refuses a suggestion that's already reverted.
 - **Protocol (§6), order (§2.5.5).** `annox/history` returns the events of the whole thread, replies included, interleaved by id. §2.5.5 defines that interleaving.
-- **Protocol (§6.5, §6.6.1).** An orphaned annotation's view may carry `resolution.suggested`, a suggested location (§3.7.4) with a score. The server marks it with a Hint diagnostic, shows the thread on hover there, and offers `annox.reattachSuggested` there for comments (D48).
+- **Protocol (§6.5, §6.6.1).** An orphaned annotation's view may carry `resolution.suggested`, a suggested location (§3.7.4) with a score. The server marks it with a Hint diagnostic, shows the thread on hover there, and offers `annox.lsp.reattachSuggested` there for comments (D48).
 - **Protocol (§6.6.2).** An optional `annox/commit` request commits the workspace's uncommitted annotation files to version control, or with `dryRun` reports what it would commit.
 
 ## 0.1 — 2026-09-29

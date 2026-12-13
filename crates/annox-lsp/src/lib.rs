@@ -50,17 +50,6 @@ use crate::position::{Encoding, LineIndex};
 /// Spec version implemented (§6.2).
 pub const SPEC_VERSION: &str = "0.1";
 
-const COMMANDS: [&str; 8] = [
-    "annox.accept",
-    "annox.reject",
-    "annox.resolve",
-    "annox.reopen",
-    "annox.reattachSuggested",
-    "annox.approve",
-    "annox.removeApproval",
-    "annox.highlight",
-];
-
 // Error codes (§6.6.4).
 const UNKNOWN_ANNOTATION: i32 = 1001;
 const STALE_SUGGESTION: i32 = 1002;
@@ -147,7 +136,7 @@ pub fn run(connection: &Connection) -> anyhow::Result<()> {
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         execute_command_provider: Some(ExecuteCommandOptions {
-            commands: COMMANDS.iter().map(|c| c.to_string()).collect(),
+            commands: features::COMMANDS.iter().map(|c| c.to_string()).collect(),
             ..Default::default()
         }),
         experimental: Some(json!({ "annox": { "version": SPEC_VERSION } })),

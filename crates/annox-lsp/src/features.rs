@@ -19,6 +19,18 @@ use crate::{
     fail, Analysis, Item, Server, Work, INVALID_OPERATION, INVALID_PARAMS, STALE_SUGGESTION, UNKNOWN_ANNOTATION,
 };
 
+const ACCEPT: &str = "annox.lsp.accept";
+const REJECT: &str = "annox.lsp.reject";
+const RESOLVE: &str = "annox.lsp.resolve";
+const REOPEN: &str = "annox.lsp.reopen";
+const REATTACH_SUGGESTED: &str = "annox.lsp.reattachSuggested";
+const APPROVE: &str = "annox.lsp.approve";
+const REMOVE_APPROVAL: &str = "annox.lsp.removeApproval";
+const HIGHLIGHT: &str = "annox.lsp.highlight";
+
+pub(crate) const COMMANDS: &[&str] =
+    &[ACCEPT, REJECT, RESOLVE, REOPEN, REATTACH_SUGGESTED, APPROVE, REMOVE_APPROVAL, HIGHLIGHT];
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DiagnosticMode {
     Full,
@@ -146,7 +158,7 @@ impl Server<'_> {
         let mut actions = Vec::new();
         if from < to && self.open.contains_key(&p.text_document.uri) {
             actions.push(action(
-                "annox.highlight",
+                HIGHLIGHT,
                 "Highlight selection",
                 json!({
                     "textDocument": p.text_document, "range": p.range, "version": a.text.version
@@ -166,7 +178,7 @@ impl Server<'_> {
     }
 
     pub(crate) fn execute(&mut self, id: RequestId, p: ExecuteCommandParams) {
-        if p.command == "annox.highlight" {
+        if p.command == HIGHLIGHT {
             let result = self.highlight(p.arguments.first().unwrap_or(&Value::Null));
             self.reply(id, result);
             return self.refresh_all();
@@ -185,15 +197,15 @@ impl Server<'_> {
             return self.reply(id, fail(INVALID_OPERATION, format!("{} does not apply to this annotation", p.command)));
         }
         let status = match p.command.as_str() {
-            "annox.accept" => return self.accept(id, uri, &a, &annotation, false),
-            "annox.approve" | "annox.removeApproval" => {
+            ACCEPT => return self.accept(id, uri, &a, &annotation, false),
+            APPROVE | REMOVE_APPROVAL => {
                 let result = self.m_react(&json!({
-                    "annotation": annotation, "reaction": APPROVAL, "removed": p.command == "annox.removeApproval"
+                    "annotation": annotation, "reaction": APPROVAL, "removed": p.command == REMOVE_APPROVAL
                 }));
                 self.reply(id, result.map(|_| Value::Null));
                 return self.refresh_all();
             }
-            "annox.reattachSuggested" => {
+            REATTACH_SUGGESTED => {
                 let (start, end) = item.suggested.map(|s| s.range).unwrap_or_default();
                 let target = anchor::create(&a.text, start, end, &a.rel);
                 let fields = Map::from_iter([("target".into(), json!(target))]);
@@ -201,9 +213,9 @@ impl Server<'_> {
                 self.reply(id, result.map(|_| Value::Null));
                 return self.refresh_all();
             }
-            "annox.reject" => "rejected",
-            "annox.resolve" => "resolved",
-            "annox.reopen" => "open",
+            REJECT => "rejected",
+            RESOLVE => "resolved",
+            REOPEN => "open",
             _ => return self.reply(id, fail(INVALID_OPERATION, "unknown command")),
         };
         let result = self.write_event(&a, &annotation, "status", Map::from_iter([("status".into(), json!(status))]));
@@ -259,15 +271,15 @@ fn action(command: &str, title: &str, argument: Value) -> CodeActionOrCommand {
 fn offered_commands(item: &Item, reader: &str) -> Vec<(&'static str, &'static str)> {
     let mut commands = match (item.kind(), item.status()) {
         ("suggestion", "open") if item.applicable() => {
-            vec![("annox.accept", "Accept suggestion"), ("annox.reject", "Reject suggestion")]
+            vec![(ACCEPT, "Accept suggestion"), (REJECT, "Reject suggestion")]
         }
-        ("suggestion", "open") => vec![("annox.reject", "Reject suggestion")],
-        ("suggestion", "rejected" | "withdrawn") => vec![("annox.reopen", "Reopen suggestion")],
+        ("suggestion", "open") => vec![(REJECT, "Reject suggestion")],
+        ("suggestion", "rejected" | "withdrawn") => vec![(REOPEN, "Reopen suggestion")],
         ("comment", "open") if item.suggested.is_some() => {
-            vec![("annox.reattachSuggested", "Re-attach orphaned comment here"), ("annox.resolve", "Resolve thread")]
+            vec![(REATTACH_SUGGESTED, "Re-attach orphaned comment here"), (RESOLVE, "Resolve thread")]
         }
-        ("comment", "open") => vec![("annox.resolve", "Resolve thread")],
-        ("comment", "resolved") => vec![("annox.reopen", "Reopen thread")],
+        ("comment", "open") => vec![(RESOLVE, "Resolve thread")],
+        ("comment", "resolved") => vec![(REOPEN, "Reopen thread")],
         _ => vec![],
     };
     if item.kind() == "suggestion" && item.is_open() {
@@ -275,9 +287,9 @@ fn offered_commands(item: &Item, reader: &str) -> Vec<(&'static str, &'static st
             .as_array()
             .is_some_and(|by| by.iter().any(|entry| entry["author"]["id"] == reader));
         if approved {
-            commands.push(("annox.removeApproval", "Remove my approval"));
+            commands.push((REMOVE_APPROVAL, "Remove my approval"));
         } else if item.applicable() {
-            commands.push(("annox.approve", "Approve suggestion"));
+            commands.push((APPROVE, "Approve suggestion"));
         }
     }
     commands

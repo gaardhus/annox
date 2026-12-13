@@ -86,18 +86,18 @@ For a range that intersects annotations, `textDocument/codeAction` offers the ap
 
 | Command | Arguments | Offered when |
 |---|---|---|
-| `annox.highlight` | `{ textDocument, range, version }` | nonempty selection in an open document in an annox workspace |
-| `annox.approve` | `{ annotation }` | open, applicable suggestion without the session author's approval |
-| `annox.removeApproval` | `{ annotation }` | open suggestion with the session author's approval, including an earlier version |
-| `annox.accept` | `{ annotation }` | open, applicable suggestion |
-| `annox.reject` | `{ annotation }` | open suggestion |
-| `annox.resolve` | `{ annotation }` | open comment thread |
-| `annox.reopen` | `{ annotation }` | resolved thread, or rejected or withdrawn suggestion |
-| `annox.reattachSuggested` | `{ annotation }` | open orphaned comment, at its suggested location: re-attaches it there (§3.8) |
+| `annox.lsp.highlight` | `{ textDocument, range, version }` | nonempty selection in an open document in an annox workspace |
+| `annox.lsp.approve` | `{ annotation }` | open, applicable suggestion without the session author's approval |
+| `annox.lsp.removeApproval` | `{ annotation }` | open suggestion with the session author's approval, including an earlier version |
+| `annox.lsp.accept` | `{ annotation }` | open, applicable suggestion |
+| `annox.lsp.reject` | `{ annotation }` | open suggestion |
+| `annox.lsp.resolve` | `{ annotation }` | open comment thread |
+| `annox.lsp.reopen` | `{ annotation }` | resolved thread, or rejected or withdrawn suggestion |
+| `annox.lsp.reattachSuggested` | `{ annotation }` | open orphaned comment, at its suggested location: re-attaches it there (§3.8) |
 
-The server lists these commands in `executeCommandProvider`. `annox.accept` follows §6.6.2.
+The `annox.lsp.` prefix is reserved for server commands. Editor extensions MUST keep their own command IDs outside this namespace. The server lists these commands in `executeCommandProvider`. `annox.lsp.accept` follows §6.6.2.
 
-`annox.highlight` creates a comment without a body. Its argument carries a TextDocumentIdentifier, an LSP Range and the normalized text version (§3.4) at the time the action was offered. The server MUST reject the command if the document has changed or closed. The approval commands add or remove the session author's 👍 (§4.4.2) without applying the edit or changing the suggestion's status.
+`annox.lsp.highlight` creates a comment without a body. Its argument carries a TextDocumentIdentifier, an LSP Range and the normalized text version (§3.4) at the time the action was offered. The server MUST reject the command if the document has changed or closed. The approval commands add or remove the session author's 👍 (§4.4.2) without applying the edit or changing the suggestion's status.
 
 LSP has no standard way to ask the user for free text, so writing comments, replies, suggestions, and conflict resolutions requires an annox-aware client.
 

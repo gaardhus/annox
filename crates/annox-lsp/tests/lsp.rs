@@ -135,7 +135,7 @@ fn diagnostics_hover_and_accept() {
     // Accept: the server asks the client to apply the edit first (§6.6.2).
     let accept = client.request(
         "workspace/executeCommand",
-        json!({ "command": "annox.accept", "arguments": [{ "annotation": sugg.id }] }),
+        json!({ "command": "annox.lsp.accept", "arguments": [{ "annotation": sugg.id }] }),
     );
     let apply = client.recv_until(|m| match m {
         Message::Request(r) if r.method == "workspace/applyEdit" => Some(r),
@@ -159,7 +159,7 @@ fn diagnostics_hover_and_accept() {
     // Resolve the comment thread, written as Bob.
     let resolve = client.request(
         "workspace/executeCommand",
-        json!({ "command": "annox.resolve", "arguments": [{ "annotation": comment.id }] }),
+        json!({ "command": "annox.lsp.resolve", "arguments": [{ "annotation": comment.id }] }),
     );
     assert_eq!(client.response(&resolve).unwrap(), Value::Null);
     let loaded = Index::read(&ws).load("paper.tex");
@@ -181,7 +181,7 @@ fn diagnostics_hover_and_accept() {
     // Reopen the thread, then replace the buffer: the comment is orphaned.
     let reopen = client.request(
         "workspace/executeCommand",
-        json!({ "command": "annox.reopen", "arguments": [{ "annotation": comment.id }] }),
+        json!({ "command": "annox.lsp.reopen", "arguments": [{ "annotation": comment.id }] }),
     );
     assert_eq!(client.response(&reopen).unwrap(), Value::Null);
     let hover = hover_comment(&mut client);
@@ -277,7 +277,7 @@ fn reattach_an_orphan_to_its_suggested_location() {
 
     let reattach = client.request(
         "workspace/executeCommand",
-        json!({ "command": "annox.reattachSuggested", "arguments": [{ "annotation": comment.id }] }),
+        json!({ "command": "annox.lsp.reattachSuggested", "arguments": [{ "annotation": comment.id }] }),
     );
     assert_eq!(client.response(&reattach).unwrap(), Value::Null);
     let state = &Index::read(&ws).load("plan.md").derive()[&comment.id];
