@@ -99,7 +99,7 @@ fn diagnostics_hover_and_accept() {
     );
     let result = client.response(&init).unwrap();
     assert_eq!(result["capabilities"]["positionEncoding"], "utf-8");
-    assert_eq!(result["capabilities"]["experimental"]["annox"]["version"], "0.1");
+    assert_eq!(result["capabilities"]["experimental"]["annox"]["version"], "0.2");
     client.notify("initialized", json!({}));
 
     client.notify(

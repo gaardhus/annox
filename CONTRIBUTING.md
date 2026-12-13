@@ -38,7 +38,15 @@ The spec and the reference implementation change together. A change to the spec 
 4. Test vectors in `spec/tests/` for any behavior a conforming implementation must agree on. `crates/annox-core/tests/conformance.rs` runs every vector.
 5. The implementation, in the crates and, if the protocol changed, the editor plugins.
 
-The spec is versioned separately from the code. It's still a draft, so incompatible changes are fine when the better design needs them.
+Keep the [spec status](spec/README.md#status) current when a section's maturity, implementation coverage or compatibility commitments change. The working draft evolves between numbered snapshots. Record changes under Unreleased even if the code ships first, and keep superseded decisions available so readers can trace how the rules evolved.
+
+### Releasing a spec draft
+
+Cut a draft when a set of normative changes is ready for implementers. Most annox releases keep the same spec version. Reserve 1.0 for a commitment to backward compatibility.
+
+1. Before merging the implementation release PR, move the accumulated spec changes below a heading like `## 0.2 — annox v0.19.0`, leaving `## Unreleased` in place. Explain compatibility and any migration steps.
+2. Update the spec and project READMEs, the website, the §6.2 example, the server's `SPEC_VERSION`, the editor clients and the protocol tests together.
+3. Check that the implementation version in the heading matches the release PR, especially after a manual bump. When the release artifacts and checksums are published, the release workflow tags the same commit as `spec-v0.2`. The heading determines which release gets the tag.
 
 ## Keeping the docs and site up to date
 

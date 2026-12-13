@@ -20,7 +20,7 @@ An annox-aware client declares itself in `initialize` under `capabilities.experi
 ```json
 "capabilities": {
   "experimental": {
-    "annox": { "version": "0.1" }
+    "annox": { "version": "0.2" }
   }
 }
 ```

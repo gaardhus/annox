@@ -208,3 +208,22 @@ jobs:
           sha256sum annox-* > SHA256SUMS
           cat SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+
+  spec:
+    name: Tag spec draft
+    needs: [release, checksums]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+      - name: Tag the draft paired with this release
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          spec=$(awk '$1 == "##" && $2 ~ /^[0-9]+[.][0-9]+$/ && $3 == "—" && $4 == "annox" && $5 == ENVIRON["TAG"] {print $2}' spec/CHANGELOG.md)
+          if [ -n "$spec" ]; then
+            git push origin "HEAD:refs/tags/spec-v$spec"
+          fi

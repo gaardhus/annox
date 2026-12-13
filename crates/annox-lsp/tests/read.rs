@@ -56,7 +56,7 @@ fn setup_with(options: Value) -> Fixture {
     });
     annox.as_object_mut().unwrap().extend(options.as_object().unwrap().clone());
     let (client, _) = Client::start(json!({
-        "capabilities": { "experimental": { "annox": { "version": "0.1" } } },
+        "capabilities": { "experimental": { "annox": { "version": "0.2" } } },
         "initializationOptions": { "annox": annox },
     }));
     let uri = lsp_types::Url::from_file_path(&file).unwrap().to_string();

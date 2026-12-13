@@ -1,6 +1,6 @@
 # annox specification
 
-**Version:** 0.1 (first draft, 2026-09-29). Expect incompatible changes before 1.0.
+**Working draft 0.2.** The rules on `main` can change between releases, including in incompatible ways. See [Status](#status) before implementing against this draft.
 
 | # | Section | Status |
 |---|---------|--------|
@@ -18,8 +18,12 @@ Conformance test vectors are in [tests/](tests/). [`anchoring.json`](tests/ancho
 
 ## Status
 
-Version 0.1 is a complete first draft: every section is written, and a reference implementation covers all of it. See the [changelog](CHANGELOG.md) for what 0.1 specifies and what's deferred.
+All seven sections have a reference implementation. We're still learning from day-to-day use. If experience exposes a problem with the format, protocol or a design decision, we can revisit it even when the implementation already ships. The [decision log](decisions.md) records why we chose a rule and when a later decision supersedes it.
 
-Nothing depends on the format yet: the reference implementation is its only consumer, and it's just starting to be used in practice. Any rule or decision, including the ones the [design decisions](decisions.md) scope to "v1" (such as no compaction), can still change, incompatibly if the better design needs it.
+The version number alone doesn't identify the exact rules on `main`. To see what has changed since the last snapshot, check **Unreleased** in the [spec changelog](CHANGELOG.md) and any numbered draft awaiting its tag. A change can ship in annox while it is still unreleased in the spec.
+
+For a reproducible baseline, pin the spec and its test vectors to the same Git tag or commit. Starting with 0.2, the changelog names the annox release paired with each draft. The heading records the target release. The Git tag (for example, `spec-v0.2` for annox `v0.19.0`) identifies the published snapshot.
+
+The spec and implementation have separate release cycles. We publish a new draft when a set of changes to the rules is ready for implementers. Before 1.0, even decisions scoped to "v1" can change. Version 1.0 will mark a commitment to backward compatibility.
 
 The test vectors were generated with a throwaway reference implementation. They're checked against the worked examples in §3.9 and §4.5, and pass in the Rust reference implementation (`crates/annox-core`).

@@ -382,7 +382,7 @@ function M.setup(opts)
         on_dir(root)
       end
     end,
-    capabilities = { experimental = { annox = { version = "0.1" } } },
+    capabilities = { experimental = { annox = { version = "0.2" } } },
     init_options = {
       annox = { diagnostics = false, author = store.config.author, unread = store.config.unread },
     },

@@ -22,7 +22,7 @@ export const NO_WORKSPACE = 1005;
 /** Declares the client annox-aware (§6.2). */
 class AnnoxFeature implements StaticFeature {
   fillClientCapabilities(capabilities: ClientCapabilities): void {
-    capabilities.experimental = { ...(capabilities.experimental as object), annox: { version: "0.1" } };
+    capabilities.experimental = { ...(capabilities.experimental as object), annox: { version: "0.2" } };
   }
   initialize(): void {}
   getState(): FeatureState {

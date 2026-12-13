@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.2 — annox v0.19.0
+
+### Compatibility with 0.1
+
+Update clients that invoke server commands by ID and advertise `0.2` in the LSP handshake once they implement this draft. Older readers can still open existing workspaces (storage format 1). They ignore `react` events and may report an edited quote as orphaned where a 0.2 reader can relocate it.
+
+### Changes
+
 - **Protocol (§6.5.3, D55).** All server command IDs now start with `annox.lsp.`. Clients that hardcode IDs must update them. For example, `annox.accept` becomes `annox.lsp.accept`.
 - **Protocol (§6.2, §6.5).** Plain LSP clients can show inlay counts, navigate open annotations through workspace symbols, highlight selections and add or remove suggestion approvals. Hover includes labels, reply counts and the current text of stale suggestions. The `inlayHints` option controls the hint provider. Diagnostics support `full`, `compact` and `off` alongside the existing booleans.
 - **Storage (§5.13).** Read state that is damaged keeps its readable entries and is copied aside before it's replaced, instead of counting as empty. An incompatible change to the file gets a new name rather than a new `version`, so any other `version` is damage (D53).

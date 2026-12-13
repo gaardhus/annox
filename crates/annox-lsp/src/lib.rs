@@ -48,7 +48,7 @@ use crate::features::DiagnosticMode;
 use crate::position::{Encoding, LineIndex};
 
 /// Spec version implemented (§6.2).
-pub const SPEC_VERSION: &str = "0.1";
+pub const SPEC_VERSION: &str = "0.2";
 
 // Error codes (§6.6.4).
 const UNKNOWN_ANNOTATION: i32 = 1001;

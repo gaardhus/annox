@@ -27,7 +27,7 @@ fn outside_changes_are_pushed_without_a_save() {
     let uri = lsp_types::Url::from_file_path(&file).unwrap().to_string();
     // No didChangeWatchedFiles support: the server polls.
     let (client, _) = Client::start(json!({
-        "capabilities": { "experimental": { "annox": { "version": "0.1" } } },
+        "capabilities": { "experimental": { "annox": { "version": "0.2" } } },
         "initializationOptions": { "annox": { "diagnostics": false } },
     }));
     open(&client, &uri);
@@ -63,7 +63,7 @@ fn outside_changes_the_watcher_misses_are_pushed() {
     let (client, _) = Client::start(json!({
         "capabilities": {
             "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } },
-            "experimental": { "annox": { "version": "0.1" } },
+            "experimental": { "annox": { "version": "0.2" } },
         },
         "initializationOptions": { "annox": { "diagnostics": false } },
     }));
