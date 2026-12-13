@@ -10,7 +10,9 @@
   "time": "2026-11-23T09:05:06Z",
   "body": "Why the payment provider first?",
   "kind": "comment",
-  "label": "question",
+  "tags": [
+    "question"
+  ],
   "target": {
     "path": "postmortem.md",
     "selectors": {

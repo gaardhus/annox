@@ -1070,7 +1070,7 @@ export class Actions {
       entry: e as ConflictEntry | undefined,
     }));
     const choice = await vscode.window.showQuickPick(
-      field === "body" || field === "label" ? [...choices, merge] : choices,
+      field === "body" ? [...choices, merge] : choices,
       { placeHolder: `Conflicting ${field}: pick the value to keep` },
     );
     if (!choice) return;

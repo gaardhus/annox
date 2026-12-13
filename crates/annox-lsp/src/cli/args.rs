@@ -133,18 +133,44 @@ pub enum Command {
         #[command(flatten)]
         author: Author,
     },
-    /// Change the body or label of an annotation
+    /// Change the body of an annotation or reply
     Edit {
         /// The annotation's id, as printed by `annox list`
         id: String,
         /// The new body
         #[arg(long, value_name = "TEXT", allow_hyphen_values = true)]
-        body: Option<String>,
-        /// The new label; an empty one removes it
-        #[arg(long, value_name = "L", allow_hyphen_values = true)]
-        label: Option<String>,
+        body: String,
         #[command(flatten)]
         author: Author,
+    },
+    /// Tag a comment or suggestion, or remove tags; a tag must be declared first (see `annox tags`)
+    Tag {
+        /// The annotation's id, as printed by `annox list`
+        id: String,
+        /// The tags (or comma-separated)
+        #[arg(required = true, value_delimiter = ',')]
+        tags: Vec<String>,
+        /// Remove the tags instead
+        #[arg(long)]
+        remove: bool,
+        #[command(flatten)]
+        author: Author,
+    },
+    /// Print the workspace's declared tags and how many threads have each, or declare one
+    ///
+    /// Tags are declared in .annox/annox.json, which is shared with the workspace's files, so that
+    /// everyone tags with the same words. A tag that annotations have but that isn't declared is
+    /// marked as such.
+    Tags {
+        /// Declare this tag, so it can be used
+        #[arg(long, value_name = "TAG", conflicts_with = "undeclare")]
+        declare: Option<String>,
+        /// What the declared tag is for
+        #[arg(long, value_name = "TEXT", requires = "declare", allow_hyphen_values = true)]
+        description: Option<String>,
+        /// Remove this tag's declaration; annotations keep the tag
+        #[arg(long, value_name = "TAG")]
+        undeclare: Option<String>,
     },
     /// Set a status: open or resolved (comments), open, rejected or withdrawn (suggestions)
     Status {
@@ -321,6 +347,9 @@ pub struct Filter {
     /// Skip your own annotations (the identity write commands use)
     #[arg(long)]
     pub(super) others: bool,
+    /// Only annotations with these tags, all of them (repeatable or comma-separated)
+    #[arg(long, value_name = "TAG", value_delimiter = ',')]
+    pub(super) tag: Vec<String>,
     /// Only open annotations that need fixing: orphaned, or suggestions that can't be applied
     #[arg(long)]
     pub(super) broken: bool,
@@ -371,9 +400,9 @@ impl std::str::FromStr for Lines {
 /// Options of a new comment or suggestion.
 #[derive(clap::Args, Debug)]
 pub struct Meta {
-    /// A label, such as "question" or "typo"
-    #[arg(long, value_name = "L", allow_hyphen_values = true)]
-    pub(super) label: Option<String>,
+    /// Tags, which must be declared (repeatable or comma-separated; see `annox tags`)
+    #[arg(long, value_name = "TAG", value_delimiter = ',')]
+    pub(super) tag: Vec<String>,
     /// Keep it in the local area, which isn't shared
     #[arg(long)]
     pub(super) local: bool,

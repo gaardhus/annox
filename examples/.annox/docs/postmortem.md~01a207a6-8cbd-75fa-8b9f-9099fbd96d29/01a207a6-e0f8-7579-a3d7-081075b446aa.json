@@ -9,7 +9,9 @@
   },
   "time": "2026-11-23T09:05:06Z",
   "kind": "comment",
-  "label": "root cause",
+  "tags": [
+    "root-cause"
+  ],
   "target": {
     "path": "postmortem.md",
     "selectors": {

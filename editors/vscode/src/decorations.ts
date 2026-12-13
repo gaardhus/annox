@@ -4,7 +4,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 import * as vscode from "vscode";
-import { type Store, approvalCount, firstLine, isConflicted, isOrphaned, isUnread, key, rangeOf, toRange } from "./store.ts";
+import { type Store, approvalCount, firstLine, isConflicted, isOrphaned, isUnread, key, rangeOf, tagLine, toRange } from "./store.ts";
 import type { AnnotationView } from "./types.ts";
 import { pieces, suggestionDiff, type SuggestionView } from "./worddiff.ts";
 
@@ -225,7 +225,7 @@ export class Decorations implements vscode.Disposable {
     for (const a of shown ? this.store.annotations(doc.uri) : []) {
       const s = a.resolution?.suggested;
       if (s && !a.resolution?.range && a.status === "open" && !a.deleted) {
-        const what = a.kind === "suggestion" ? `→ ${a.edit?.replacement ?? ""}` : (firstLine(a.body) ?? a.label ?? "highlight");
+        const what = a.kind === "suggestion" ? `→ ${a.edit?.replacement ?? ""}` : (firstLine(a.body) || tagLine(a) || "highlight");
         const range = doc.validateRange(toRange(s.range));
         ranges.suggested.push({ range, hoverMessage: `Orphaned ${a.kind} may belong here: ${what} (annox: Fix Annotations That Could Not Be Located)` });
         if (labels) {
@@ -236,7 +236,7 @@ export class Decorations implements vscode.Disposable {
       const r = rangeOf(a);
       if (!r || a.status !== "open" || a.deleted) continue;
       const range = doc.validateRange(r);
-      let label = a.kind === "suggestion" ? `→ ${a.edit?.replacement ?? ""}` : (firstLine(a.body) ?? a.label);
+      let label = a.kind === "suggestion" ? `→ ${a.edit?.replacement ?? ""}` : (firstLine(a.body) || tagLine(a));
       if (a.kind === "suggestion" && a.applicable && inline) {
         const { edits, words } = this.diff(doc, range, a, config);
         const start = doc.offsetAt(range.start);
@@ -266,7 +266,7 @@ export class Decorations implements vscode.Disposable {
         for (const [i, j] of words.deleted) {
           ranges.wordDeletion.push({ range: new vscode.Range(doc.positionAt(start + i), doc.positionAt(start + j)) });
         }
-        label = firstLine(a.body);
+        label = firstLine(a.body) || tagLine(a);
         if (isConflicted(a)) ranges.conflict.push({ range });
       } else if (range.isEmpty) {
         ranges.point.push({ range });

@@ -309,7 +309,7 @@ fn compact_summary(item: &Item) -> String {
             },
         }
     } else {
-        body.or(item.state["label"].as_str()).unwrap_or("Highlight").to_owned()
+        body.map(str::to_owned).or_else(|| tag_line(item)).unwrap_or_else(|| "Highlight".into())
     };
     let message = format!("{name}: {detail}").split_whitespace().collect::<Vec<_>>().join(" ");
     if message.chars().nth(80).is_none() {
@@ -320,7 +320,14 @@ fn compact_summary(item: &Item) -> String {
     format!("{}…", short.unwrap_or(&prefix).trim_end())
 }
 
-/// A comment's first line of body, or its label, for diagnostics.
+/// A comment's tags as `#a #b`, if it has any.
+pub(crate) fn tag_line(item: &Item) -> Option<String> {
+    let tags: Vec<String> =
+        item.state["tags"].as_array()?.iter().filter_map(Value::as_str).map(|t| format!("#{t}")).collect();
+    (!tags.is_empty()).then(|| tags.join(" "))
+}
+
+/// A comment's first line of body, or its tags, for diagnostics.
 fn summary(item: &Item) -> String {
     if item.kind() == "suggestion" {
         let q = &item.target.selectors.quote.exact;
@@ -328,7 +335,7 @@ fn summary(item: &Item) -> String {
         return format!("\"{q}\" → \"{r}\"");
     }
     let body = item.state["body"].as_str().and_then(|b| b.lines().next()).filter(|l| !l.is_empty());
-    body.or(item.state["label"].as_str()).unwrap_or("Highlight").to_owned()
+    body.map(str::to_owned).or_else(|| tag_line(item)).unwrap_or_else(|| "Highlight".into())
 }
 
 impl Server<'_> {

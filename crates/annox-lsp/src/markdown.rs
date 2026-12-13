@@ -157,8 +157,8 @@ pub(crate) fn thread_markdown(item: &Item, a: &Analysis) -> String {
         parts.push("⚠ **This annotation has conflicting changes.**".into());
     }
     let mut header = author_line(&item.state);
-    if let Some(label) = item.state["label"].as_str().filter(|s| !s.is_empty()) {
-        header.push_str(&format!(" · {label}"));
+    if let Some(tags) = crate::features::tag_line(item) {
+        header.push_str(&format!(" · {tags}"));
     }
     let replies = a.visible_replies(&item.id).collect::<Vec<_>>();
     match replies.len() {

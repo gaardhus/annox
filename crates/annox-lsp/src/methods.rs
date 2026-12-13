@@ -14,7 +14,8 @@ use serde_json::{json, Map, Value};
 use crate::position::LineIndex;
 use crate::{
     fail, io_failure, views, Analysis, Failure, PendingInit, Server, Work, CREATE_WORKSPACE, INVALID_OPERATION,
-    INVALID_PARAMS, NEEDS_REVIEW, NOT_CONFLICTED, NO_WORKSPACE, OVERLAP, STALE_SUGGESTION, UNKNOWN_ANNOTATION,
+    INVALID_PARAMS, NEEDS_REVIEW, NOT_CONFLICTED, NO_WORKSPACE, OVERLAP, STALE_SUGGESTION, UNDECLARED_TAG,
+    UNKNOWN_ANNOTATION,
 };
 
 fn str_param<'p>(params: &'p Value, name: &str) -> Result<&'p str, Failure> {
@@ -23,6 +24,49 @@ fn str_param<'p>(params: &'p Value, name: &str) -> Result<&'p str, Failure> {
 
 fn uri_param(params: &Value, name: &str) -> Result<Url, Failure> {
     Url::parse(str_param(params, name)?).map_err(|e| (INVALID_PARAMS, e.to_string()))
+}
+
+/// An optional list of strings, such as `tags`.
+fn list_param(params: &Value, name: &str) -> Result<Vec<String>, Failure> {
+    match params.get(name) {
+        None | Some(Value::Null) => Ok(vec![]),
+        Some(v) => serde_json::from_value(v.clone()).map_err(|e| (INVALID_PARAMS, format!("{name}: {e}"))),
+    }
+}
+
+/// Fails with `UndeclaredTag` unless every one of `tags` is declared in
+/// `ws` (§5.3.1).
+fn check_declared(ws: &Workspace, tags: &[String]) -> Result<(), Failure> {
+    let declared = ws.tags();
+    match tags.iter().find(|t| !declared.contains_key(*t)) {
+        Some(tag) if replay::is_tag(tag) => fail(UNDECLARED_TAG, format!("the tag {tag} isn't declared")),
+        Some(tag) => fail(INVALID_PARAMS, format!("{tag:?} isn't a tag: use no spaces or commas")),
+        None => Ok(()),
+    }
+}
+
+/// The failure for an error of a tag operation.
+fn op_failure(e: std::io::Error) -> Failure {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => (UNKNOWN_ANNOTATION, e.to_string()),
+        std::io::ErrorKind::InvalidInput => (INVALID_OPERATION, e.to_string()),
+        _ => io_failure(e),
+    }
+}
+
+/// What `annox/tags` returns for `ws` (§6.6.2): the declared tags, and how
+/// many comments and suggestions that aren't deleted have each tag.
+fn tags_of(ws: &Workspace, index: &Index) -> Value {
+    let mut used: std::collections::BTreeMap<String, u64> = Default::default();
+    let events: Vec<Event> = index.events.values().map(|(e, _)| e.clone()).collect();
+    for state in replay::derive_all(&events).values() {
+        if state["deleted"] == json!(false) {
+            for tag in state["tags"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                *used.entry(tag.to_owned()).or_default() += 1;
+            }
+        }
+    }
+    json!({ "declared": ws.tags(), "used": used })
 }
 
 fn range_param(params: &Value) -> Result<Range, Failure> {
@@ -50,6 +94,9 @@ impl Server<'_> {
             "annox/delete" => self.m_simple(&params, "delete"),
             "annox/restore" => self.m_simple(&params, "restore"),
             "annox/react" => self.m_react(&params),
+            "annox/tag" => self.m_tag(&params),
+            "annox/tags" => self.m_tags(&params),
+            "annox/declareTag" => self.m_declare_tag(&params),
             "annox/moveDocument" => self.m_move_document(&params),
             "annox/history" => self.m_history(&params),
             "annox/commit" => self.m_commit(&params),
@@ -59,7 +106,14 @@ impl Server<'_> {
         };
         let changed = !matches!(
             method.as_str(),
-            "annox/annotations" | "annox/annotationsAt" | "annox/history" | "annox/commit" | "annox/unread"
+            "annox/annotations"
+                | "annox/annotationsAt"
+                | "annox/history"
+                | "annox/commit"
+                | "annox/unread"
+                | "annox/tags"
+                // Declarations change no annotation or view (§5.3.1).
+                | "annox/declareTag"
         );
         self.reply(id, result);
         if changed {
@@ -185,12 +239,14 @@ impl Server<'_> {
         if kind == "suggestion" && replacement == Some(a.text.slice(start, end).as_str()) {
             return fail(INVALID_PARAMS, "the replacement equals the current text");
         }
+        let tags = list_param(params, "tags")?;
+        check_declared(&a.ws, &tags)?;
         let new = NewAnnotation {
             kind,
             start,
             end,
             body: params["body"].as_str(),
-            label: params["label"].as_str(),
+            tags: &tags,
             replacement,
             local: params["local"].as_bool().unwrap_or(false),
             reverts: None,
@@ -238,21 +294,14 @@ impl Server<'_> {
         let id = str_param(params, "annotation")?;
         let (uri, a) = self.locate(id)?;
         let is_reply = a.reply(id).is_some();
-        let mut fields = Map::new();
-        for name in ["body", "label"] {
-            let Some(value) = params.get(name) else { continue };
-            if !(value.is_null() || value.is_string()) {
-                return fail(INVALID_PARAMS, format!("{name} must be a string or null"));
-            }
-            if is_reply && (name == "label" || value.as_str().is_none_or(str::is_empty)) {
-                return fail(INVALID_OPERATION, "replies have a non-empty body and no label");
-            }
-            fields.insert(name.into(), value.clone());
+        let Some(body) = params.get("body") else { return fail(INVALID_PARAMS, "missing body") };
+        if !(body.is_null() || body.is_string()) {
+            return fail(INVALID_PARAMS, "body must be a string or null");
         }
-        if fields.is_empty() {
-            return fail(INVALID_PARAMS, "nothing to edit");
+        if is_reply && body.as_str().is_none_or(str::is_empty) {
+            return fail(INVALID_OPERATION, "replies have a non-empty body");
         }
-        self.write_and_view(&uri, &a, id, "edit", fields)
+        self.write_and_view(&uri, &a, id, "edit", Map::from_iter([("body".into(), body.clone())]))
     }
 
     fn m_set_status(&self, params: &Value) -> Result<Value, Failure> {
@@ -315,6 +364,41 @@ impl Server<'_> {
         self.invalidate();
         result.map_err(io_failure)?;
         self.view_of(&uri, id)
+    }
+
+    fn m_tag(&self, params: &Value) -> Result<Value, Failure> {
+        let id = str_param(params, "annotation")?;
+        let tag = str_param(params, "tag")?;
+        let removed = params["removed"].as_bool().unwrap_or(false);
+        let (uri, a) = self.locate(id)?;
+        if !removed {
+            check_declared(&a.ws, &[tag.to_owned()])?;
+        }
+        let result = ops::tag(&a.ws, &a.index, id, tag, removed, &self.author(&a.ws));
+        self.invalidate();
+        result.map_err(op_failure)?;
+        self.view_of(&uri, id)
+    }
+
+    fn m_tags(&self, params: &Value) -> Result<Value, Failure> {
+        let uri = uri_param(&params["textDocument"], "uri")?;
+        self.invalidate();
+        let a = self.analyze_uri(&uri)?;
+        Ok(tags_of(&a.ws, &a.index))
+    }
+
+    fn m_declare_tag(&self, params: &Value) -> Result<Value, Failure> {
+        let uri = uri_param(&params["textDocument"], "uri")?;
+        let tag = str_param(params, "tag")?;
+        if !replay::is_tag(tag) {
+            return fail(INVALID_PARAMS, format!("{tag:?} isn't a tag: use no spaces or commas"));
+        }
+        let a = self.analyze_uri(&uri)?;
+        let removed = params["removed"].as_bool().unwrap_or(false);
+        a.ws.declare_tag(tag, params["description"].as_str(), removed).map_err(io_failure)?;
+        self.invalidate();
+        let a = self.analyze_uri(&uri)?;
+        Ok(tags_of(&a.ws, &a.index))
     }
 
     fn m_move_document(&self, params: &Value) -> Result<Value, Failure> {
@@ -486,7 +570,7 @@ impl Server<'_> {
                 start,
                 end,
                 body: params["body"].as_str(),
-                label: None,
+                tags: &[],
                 replacement: Some(&item.target.selectors.quote.exact),
                 local: a.index.events.get(id).is_some_and(|(_, loc)| loc.area == Area::Local),
                 reverts: Some(id),
@@ -597,7 +681,7 @@ impl Server<'_> {
         let head_events: Vec<_> =
             heads.iter().filter_map(|h| a.index.events.get(h.as_str()?)).map(|(e, _)| e.clone()).collect();
         let (kind, fields): (&str, Map<String, Value>) = match field {
-            "body" | "label" => ("edit", Map::from_iter([(field.to_owned(), value.clone())])),
+            "body" => ("edit", Map::from_iter([(field.to_owned(), value.clone())])),
             "deleted" => match value.as_bool() {
                 Some(true) => ("delete", Map::new()),
                 Some(false) => ("restore", Map::new()),

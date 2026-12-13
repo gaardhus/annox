@@ -27,7 +27,7 @@ fn bob_comments(ws: &Workspace, path: &str, body: &str) -> String {
         start: 6,
         end: 15,
         body: Some(body),
-        label: None,
+        tags: &[],
         replacement: None,
         local: false,
         reverts: None,

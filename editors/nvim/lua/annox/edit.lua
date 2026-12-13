@@ -333,7 +333,7 @@ function M.resolve_conflict(opts)
     end
     local field, entries = next(a.conflicts)
     local choices = vim.deepcopy(entries)
-    if field == "body" or field == "label" then
+    if field == "body" then
       table.insert(choices, { custom = true })
     end
     vim.ui.select(choices, {

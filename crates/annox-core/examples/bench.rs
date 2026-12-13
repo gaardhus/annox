@@ -98,7 +98,7 @@ fn loading() {
             start: 0,
             end: 8,
             body: Some("hmm"),
-            label: None,
+            tags: &[],
             replacement: None,
             local: false,
             reverts: None,

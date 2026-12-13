@@ -68,6 +68,8 @@ pub fn of(command: &Command) -> Render {
         Command::Delete { .. } => Box::new(|v| done("Deleted", v)),
         Command::Restore { .. } => Box::new(|v| done("Restored", v)),
         Command::React { .. } => Box::new(reacted),
+        Command::Tag { .. } => Box::new(tagged),
+        Command::Tags { .. } => Box::new(tags),
         Command::Read { .. } => Box::new(|v| {
             let n = v["annotations"].as_array().map_or(0, Vec::len) as u64;
             format!("Marked {} read\n", plural(n, "thread"))
@@ -170,8 +172,8 @@ fn thread(t: &Value, width: usize) -> String {
         )),
         None => head.push(quoted(str(&t["quote"]))),
     }
-    if let Some(label) = t["label"].as_str() {
-        head.push(paint(style::PENDING, format!("[{label}]")));
+    for tag in t["tags"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        head.push(paint(style::PENDING, format!("#{tag}")));
     }
     let mut flags = Vec::new();
     if t["unread"] == json!(true) {
@@ -382,6 +384,51 @@ fn reacted(v: &Value) -> String {
         (false, false) => format!("{} already has your {reaction}\n", id(v)),
         (true, false) => format!("{} has no {reaction} of yours\n", id(v)),
     }
+}
+
+/// What `tag` prints.
+fn tagged(v: &Value) -> String {
+    let strings = |v: &Value| -> Vec<String> {
+        v.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect()
+    };
+    let (asked, changed) = (strings(&v["tags"]), strings(&v["changed"]));
+    let unchanged: Vec<&String> = asked.iter().filter(|t| !changed.contains(t)).collect();
+    let removed = v["removed"] == json!(true);
+    let mut out = String::new();
+    if !changed.is_empty() {
+        let verb = if removed { "Removed tags" } else { "Tagged" };
+        out.push_str(&format!("{verb} {}  {}\n", changed.join(", "), id(v)));
+    }
+    if !unchanged.is_empty() {
+        let names: Vec<&str> = unchanged.iter().map(|t| t.as_str()).collect();
+        let what = if removed { "doesn't have" } else { "already has" };
+        out.push_str(&format!("{} {what} {}\n", id(v), names.join(", ")));
+    }
+    out
+}
+
+/// What `tags` prints: each declared tag with its description and how many
+/// threads have it, then tags in use that aren't declared.
+fn tags(v: &Value) -> String {
+    let declared = v["declared"].as_object().cloned().unwrap_or_default();
+    let used = v["used"].as_object().cloned().unwrap_or_default();
+    if declared.is_empty() && used.is_empty() {
+        return format!("{}\n", paint(style::MUTED, "no tags; declare one with `annox tags --declare TAG`"));
+    }
+    let names: BTreeSet<&String> = declared.keys().chain(used.keys()).collect();
+    let width = names.iter().map(|n| n.chars().count()).max().unwrap_or(0);
+    let mut out = String::new();
+    for name in names {
+        let count = used.get(name).and_then(Value::as_u64).unwrap_or(0);
+        let mut parts = vec![paint(style::PENDING, format!("{name:width$}"))];
+        parts.push(paint(style::MUTED, plural(count, "thread")));
+        match declared.get(name) {
+            Some(d) => parts.extend(d["description"].as_str().map(str::to_owned)),
+            None => parts.push(paint(style::PROBLEM, "not declared")),
+        }
+        out.push_str(&format!("{}\n", parts.join("  ")));
+    }
+    out
 }
 
 /// What `commit` prints.
@@ -719,6 +766,14 @@ fn action(event: &Value) -> String {
                 format!("removed {reaction}")
             } else {
                 format!("reacted {reaction}")
+            }
+        }
+        ("tag", _) => {
+            let tag = event["tag"].as_str().unwrap_or_default();
+            if event["removed"] == json!(true) {
+                format!("untagged {tag}")
+            } else {
+                format!("tagged {tag}")
             }
         }
         (kind, _) => kind.into(),

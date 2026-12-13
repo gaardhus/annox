@@ -76,7 +76,7 @@ fn the_example_still_reads_the_same() {
     assert_eq!(open("Bob should have caught\nthis in review."), 3, "overlapping: {all:#?}");
     let reverted = all
         .iter()
-        .find(|a| a["status"] == "accepted" && a["label"].is_null() && a["author"]["id"] == "urn:agent:claude");
+        .find(|a| a["status"] == "accepted" && a["tags"].is_null() && a["author"]["id"] == "urn:agent:claude");
     let reverted = reverted.expect("the accepted suggestion that's reverted")["id"].clone();
     assert!(all.iter().any(|a| a["status"] == "open" && a["reverts"] == reverted), "an open revert: {all:#?}");
     let stale: Vec<_> = all.iter().filter(|a| a["status"] == "open" && a["applicable"] == false).collect();

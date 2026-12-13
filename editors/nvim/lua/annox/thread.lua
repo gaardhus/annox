@@ -209,6 +209,11 @@ local function thread_lines(a, bufnr)
   local header = person(a) .. (a.status ~= "open" and ("  _" .. a.status .. "_") or "")
   table.insert(messages, { id = a.id, header = header })
   table.insert(lines, header)
+  local tags = util.tag_line(a)
+  if tags then
+    -- Tags are plain text even inside the Markdown float.
+    table.insert(lines, (tags:gsub("([\\`*_{}%[%]()<>~])", "\\%1")))
+  end
   vim.list_extend(lines, escape_tildes(str(a.body)))
   -- A suggestion's 👍 is shown as its approval, above.
   local reacted = reactions_line(a, a.kind == "suggestion" and "👍" or nil)
@@ -425,6 +430,8 @@ local function event_action(e, replies)
   local verb
   if e.type == "create" then
     verb = create_verbs[e.kind] or "created"
+  elseif e.type == "tag" then
+    verb = (e.removed == true and "untagged " or "tagged ") .. tostring(e.tag)
   elseif e.type == "react" then
     local reaction = tostring(e.reaction)
     verb = (e.removed == true and "removed " .. reaction or "reacted " .. reaction)

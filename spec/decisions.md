@@ -92,7 +92,7 @@ Each event lists `after`, the heads of the annotation's history that its writer 
 
 ## D16. Kinds are comment, suggestion, and reply; a highlight is a comment with no body (2026-09-28)
 
-An optional `label` covers highlighter colours and tags. See §2.2.
+An optional `label` covers highlighter colours and tags. See §2.2. *The `label` part is superseded by D56.*
 
 **Why:** fewer kinds, and a highlight can gain a comment later without changing kind.
 
@@ -331,3 +331,15 @@ A `read.json` that isn't JSON, or has entries of the wrong shape, is damaged: re
 Server commands in §6.5.3 use the `annox.lsp.` prefix. Editor extensions keep their own commands outside it. The `annox/` request and notification methods are unchanged.
 
 **Why** — VS Code registers the server's advertised commands alongside the extension's commands. When both registered `annox.approve` and `annox.highlight`, the language client failed to start. A separate namespace lets the server and extension add actions independently. Registering the old IDs as aliases would recreate the collision.
+
+## D56. Tags replace `label`, as a set that merges (2026-12-13)
+
+A comment or suggestion has a set of tags instead of one `label`. `tag` events add and remove one tag each, and a `create` may start with some. Each tag is a field of its own, present if any of its heads adds it, so concurrent tagging never conflicts. `label` is gone from `create`, `edit`, the derived state and the protocol. See §2.4 and §2.5.8. Supersedes the `label` part of D16.
+
+**Why:** raised in use: the same idea came up in two places in a document, and there was no way to say so. `label` was meant for tags (D16) but couldn't do the job: one per annotation, set by replacing it, so two people tagging at once conflicted, and no client offered it or filtered by it. Tags written into the body as `#tag` were considered, since they need no schema change and are easy to type. But a highlight would need a body to carry one, tags would share the body's conflicts, and `#` already starts Markdown headings. A set of fields works on highlights, filters exactly, and merges. Add-wins was chosen over the greatest-id rule that reactions use (§2.5.7): a reaction has one writer, so its concurrent heads are one person's two clicks, but anyone can tag a thread, and when one person removes a tag that another adds at the same time, keeping it costs one click to undo while dropping it loses a decision silently. Keeping `label` next to tags was rejected as two ways to say one thing; the spec is a draft and the examples were the only data using it. Tags don't make threads unread or cause delete conflicts, for the same reasons as reactions (D51).
+
+## D57. Tags are declared in `annox.json` (2026-12-13)
+
+`annox.json` may declare the workspace's tags, with optional descriptions. Clients don't add undeclared tags: they offer to declare one first, and agents ask the user before declaring. Readers accept any tag in events, and Viewers mark undeclared ones. See §5.3.1.
+
+**Why:** free-form tags drift: `typo`, `typos` and `spelling` end up meaning one thing, and filtering by any of them misses the rest. A declared list gives completion a source and is the natural place to add colours or descriptions later. Rejecting undeclared tags on read was ruled out because declarations travel with the workspace's files and events don't always: a hub (§7) carries events but not `annox.json`, and a branch may declare a tag that another hasn't merged yet. A warning that blocked nothing was considered for writes too, but the person asked to be prompted to declare a tag before using it, so that the vocabulary grows on purpose. Declarations aren't events because they are workspace configuration, like `sync`, and need no history or conflict handling of their own: version control already merges the file.

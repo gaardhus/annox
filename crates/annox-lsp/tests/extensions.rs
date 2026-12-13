@@ -494,3 +494,37 @@ fn reactions_and_approvals() {
     assert_eq!(c.call_err("annox/react", json!({ "annotation": id, "reaction": "" })), -32602);
     f.client.shutdown();
 }
+
+#[test]
+fn tags() {
+    let mut f = setup();
+    let doc = json!({ "uri": f.uri });
+    let create = |f: &mut Fixture, start: u32, end: u32, extra: Value| {
+        let mut params = json!({ "textDocument": doc, "kind": "comment", "range": range(1, start, end), "body": "Hm" });
+        params.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        f.client.call("annox/create", params)
+    };
+    // Tags must be declared first (§5.3.1).
+    let create_tagged = json!({ "textDocument": doc, "kind": "comment", "range": range(1, 3, 10), "tags": ["proof"] });
+    assert_eq!(f.client.call_err("annox/create", create_tagged), 1010);
+    let tags =
+        f.client.call("annox/declareTag", json!({ "textDocument": doc, "tag": "proof", "description": "Check it" }));
+    assert_eq!(tags["declared"]["proof"]["description"], "Check it");
+    let a = create(&mut f, 3, 10, json!({ "tags": ["proof"] }));
+    assert_eq!(a["tags"], json!(["proof"]));
+    let a = a["id"].as_str().unwrap().to_owned();
+    let b = create(&mut f, 14, 22, json!({}));
+    let b = b["id"].as_str().unwrap().to_owned();
+
+    let reply = f.client.call("annox/reply", json!({ "parent": a, "body": "Yes" }));
+    let reply = reply["id"].as_str().unwrap();
+    assert_eq!(f.client.call_err("annox/tag", json!({ "annotation": a, "tag": "other" })), 1010);
+    assert_eq!(f.client.call_err("annox/tag", json!({ "annotation": reply, "tag": "proof" })), 1003);
+    let tagged = f.client.call("annox/tag", json!({ "annotation": b, "tag": "proof" }));
+    assert_eq!(tagged["tags"], json!(["proof"]));
+    let used = f.client.call("annox/tags", json!({ "textDocument": doc }));
+    assert_eq!(used["used"], json!({ "proof": 2 }));
+    let untagged = f.client.call("annox/tag", json!({ "annotation": b, "tag": "proof", "removed": true }));
+    assert_eq!(untagged["tags"], json!([]));
+    f.client.shutdown();
+}

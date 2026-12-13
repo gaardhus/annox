@@ -20,6 +20,7 @@ import {
   oneLine,
   rangeOf,
   reactionsLine,
+  tagLine,
   toRange,
 } from "../store.ts";
 import type { AnnotationView } from "../types.ts";
@@ -74,6 +75,9 @@ function actions(a: AnnotationView, store: Store): Action[] {
 
 function notes(a: AnnotationView, store: Store): string[] {
   const out = store.revertLinks(a).map((l) => l.replace(/\*/g, ""));
+  for (const line of [tagLine(a)]) {
+    if (line) out.push(line);
+  }
   if (a.status !== "open") return out;
   const conflicted = Object.keys(a.conflicts ?? {});
   if (conflicted.length) out.push(`⚠ Conflicting changes: ${conflicted.join(", ")}.`);
@@ -180,7 +184,7 @@ export class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
       when: ago(a.created),
       edited: editedNote(a),
       line: r ? r.start.line + 1 : undefined,
-      body: a.body ?? a.label ?? undefined,
+      body: a.body ?? undefined,
       notes: notes(a, this.store),
       approvals: a.kind === "suggestion" ? approvalLines(a) : undefined,
       // A suggestion's 👍 is listed as its approval.

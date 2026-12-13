@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Data model (§2.4, §2.5.8), storage (§5.3.1, §5.13), protocol (§6.6).** Tags replace `label`. A comment or suggestion has a set of `tags`, changed by `tag` events, and a `create` may start with some. Each tag merges: present if any concurrent head adds it, and never a conflict. Tags are declared in `annox.json`, and clients offer to declare one before using it. Tags don't make threads unread or cause delete conflicts. AnnotationViews gain `tags`, and new requests `annox/tag`, `annox/tags` and `annox/declareTag` change and list them, with a new `UndeclaredTag` error (D56, D57).
+
 ## 0.2 — annox v0.19.0
 
 ### Compatibility with 0.1

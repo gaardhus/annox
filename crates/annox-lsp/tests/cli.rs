@@ -16,7 +16,10 @@ fn setup(doc: &str) -> tempfile::TempDir {
 
 fn try_annox(cwd: &Path, args: &[&str]) -> anyhow::Result<Value> {
     let mut args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-    if !matches!(args[0].as_str(), "init" | "list" | "show" | "history" | "log" | "report" | "commit" | "blame") {
+    if !matches!(
+        args[0].as_str(),
+        "init" | "list" | "show" | "history" | "log" | "report" | "commit" | "blame" | "tags"
+    ) {
         args.extend(["--author".into(), "urn:test:agent".into(), "--name".into(), "Agent".into()]);
     }
     cli::run(&args, cwd)
@@ -85,11 +88,8 @@ fn threads_and_statuses() {
     assert_eq!(annox(dir.path(), &["list", "--all"])[0]["status"], "resolved");
     assert_eq!(annox(dir.path(), &["list", "--closed"])[0]["status"], "resolved");
 
-    annox(dir.path(), &["edit", &c, "--body", "Which section?", "--label", "question"]);
-    let all = annox(dir.path(), &["list", "--all"]);
-    assert_eq!((&all[0]["body"], &all[0]["label"]), (&"Which section?".into(), &"question".into()));
-    annox(dir.path(), &["edit", &c, "--label", ""]);
-    assert_eq!(annox(dir.path(), &["list", "--all"])[0]["label"], Value::Null);
+    annox(dir.path(), &["edit", &c, "--body", "Which section?"]);
+    assert_eq!(annox(dir.path(), &["list", "--all"])[0]["body"], "Which section?");
 
     annox(dir.path(), &["delete", &c]);
     assert_eq!(annox(dir.path(), &["list", "--all"])[0]["deleted"], true);
@@ -666,6 +666,11 @@ fn unread_is_kept_per_reader() {
     assert_eq!(agent[0]["replies"][0]["id"], reply["id"]);
     assert_eq!(agent[0]["replies"][0]["unread"], true);
 
+    // Metadata alone never puts a thread back in the other reader's inbox.
+    annox(dir.path(), &["tags", "--declare", "question"]);
+    annox(dir.path(), &["tag", &comment, "question"]);
+    assert_eq!(unread(me), serde_json::json!([]));
+
     // Resolved threads with news are still listed.
     as_ada(&["status", &comment, "resolved"]);
     assert_eq!(unread("urn:test:agent")[0]["status"], "resolved");
@@ -945,13 +950,14 @@ fn prints_threads_as_text() {
     let d = dir.path();
     let tight = id(&annox(d, &["comment", "paper.md", "--quote", "tight", "--body", "Prove it.\n\nOr cite it."]));
     let reply = id(&annox(d, &["reply", &tight, "--body", "Done"]));
-    let short = id(&annox(d, &["suggest", "paper.md", "--quote", "short", "--replace", "long", "--label", "typo"]));
+    annox(d, &["tags", "--declare", "typo"]);
+    let short = id(&annox(d, &["suggest", "paper.md", "--quote", "short", "--replace", "long", "--tag", "typo"]));
     let mark = id(&annox(d, &["highlight", "paper.md", "--quote", "proof"]));
     assert_eq!(
         text(d, &["list", "paper.md"]),
         format!(
             "paper.md\n  3  open  “tight”  {tight}\n     Agent: Prove it.\n\n       Or cite it.\n     ↳ Agent: Done\n  \
-             4  open  “short” → “long”  [typo]  {short}\n     Agent suggested it\n  \
+             4  open  “short” → “long”  #typo  {short}\n     Agent suggested it\n  \
              4  open  “proof”  {mark}\n     Agent highlighted it\n"
         )
     );
@@ -1003,4 +1009,62 @@ fn suggestions_that_bundle_changes_get_a_hint() {
         ],
     );
     assert!(moved.get("hint").is_none(), "{moved}");
+}
+
+#[test]
+fn concurrent_declarations_preserve_every_tag_and_other_settings() {
+    let dir = setup(DOC);
+    let d = dir.path();
+    let marker = d.join(".annox/annox.json");
+    std::fs::write(&marker, r#"{"format":1,"extra":{"keep":true}}"#).unwrap();
+    let start = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for i in 0..8 {
+            let start = &start;
+            scope.spawn(move || {
+                start.wait();
+                annox(d, &["tags", "--declare", &format!("tag-{i}")]);
+            });
+        }
+    });
+    let config: Value = serde_json::from_str(&std::fs::read_to_string(marker).unwrap()).unwrap();
+    assert_eq!(config["tags"].as_object().unwrap().len(), 8);
+    assert_eq!(config["extra"]["keep"], true);
+}
+
+#[test]
+fn tags_must_be_declared_and_filter_lists() {
+    let dir = setup(DOC);
+    let d = dir.path();
+    let c = id(&annox(d, &["comment", "paper.md", "--quote", "Section 3", "--body", "Which one?"]));
+    let err = error(d, &["tag", &c, "question"]);
+    assert!(err.contains("isn't declared (no tags are declared yet)") && err.contains("--declare question"), "{err}");
+    assert!(error(d, &["comment", "paper.md", "--quote", "tight.\nThe", "--body", "x", "--tag", "question"])
+        .contains("isn't declared"));
+    assert!(error(d, &["tags", "--declare", "two words"]).contains("isn't a tag"));
+
+    let tags = annox(d, &["tags", "--declare", "question", "--description", "Needs an answer"]);
+    assert_eq!(tags["declared"]["question"]["description"], "Needs an answer");
+    annox(d, &["tags", "--declare", "typo"]);
+    let t = annox(d, &["tag", &c, "question,typo"]);
+    assert_eq!(t["changed"], serde_json::json!(["question", "typo"]));
+    assert_eq!(annox(d, &["tag", &c, "typo"])["changed"], serde_json::json!([]), "already tagged");
+    let s = id(&annox(d, &["suggest", "paper.md", "--quote", "teh", "--replace", "the", "--tag", "typo"]));
+
+    let ids = |args: &[&str]| -> Vec<String> {
+        annox(d, args).as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(ids(&["list", "--tag", "typo"]), [c.clone(), s.clone()]);
+    assert_eq!(ids(&["list", "--tag", "typo,question"]), std::slice::from_ref(&c), "every tag must match");
+    assert_eq!(annox(d, &["list", "--tag", "typo"])[0]["tags"], serde_json::json!(["question", "typo"]));
+    assert_eq!(annox(d, &["tags"])["used"], serde_json::json!({ "question": 1, "typo": 2 }));
+
+    annox(d, &["tag", &c, "typo", "--remove"]);
+    assert_eq!(ids(&["list", "--tag", "typo"]), std::slice::from_ref(&s));
+    // Removing a declaration keeps the tag on annotations, now undeclared.
+    annox(d, &["tags", "--undeclare", "question"]);
+    assert_eq!(annox(d, &["tags"])["used"]["question"], 1);
+    assert!(text(d, &["tags"]).contains("question  1 thread  not declared"), "{}", text(d, &["tags"]));
+    let history = annox(d, &["history", &c]);
+    assert_eq!(history.as_array().unwrap().iter().filter(|e| e["type"] == "tag").count(), 3);
 }

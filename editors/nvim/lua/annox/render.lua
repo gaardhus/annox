@@ -146,7 +146,7 @@ function M.render(bufnr)
     if s and s.range.start.line < line_count then
       local label = a.kind == "suggestion" and ("→ " .. (a.edit and a.edit.replacement or ""))
         or first_line(a.body)
-        or first_line(a.label)
+        or util.tag_line(a)
         or "highlight"
       local sl, el = s.range.start.line, math.min(s.range["end"].line, line_count - 1)
       local sc, ec = byte_col(bufnr, s.range.start, enc), byte_col(bufnr, s.range["end"], enc)
@@ -184,7 +184,7 @@ function M.render(bufnr)
       }
       local label = a.kind == "suggestion" and ("→ " .. (a.edit and a.edit.replacement or ""))
         or first_line(a.body)
-        or first_line(a.label)
+        or util.tag_line(a)
       if inline(bufnr, a) then
         pcall(vim.api.nvim_buf_set_extmark, bufnr, ns, sl, sc, mark)
         local spans, old, replacement = interleaved_spans(bufnr, a, sl, sc, el, ec)
@@ -237,7 +237,7 @@ function M.render(bufnr)
             })
           end
         end
-        label = first_line(a.body)
+        label = first_line(a.body) or util.tag_line(a)
       elseif sl == el and sc == ec then
         mark.virt_text = { { "◆", group } }
         mark.virt_text_pos = "inline"

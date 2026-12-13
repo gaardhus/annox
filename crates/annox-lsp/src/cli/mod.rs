@@ -88,24 +88,29 @@ pub fn execute(command: Command, cwd: &Path) -> anyhow::Result<Value> {
             let event = ops::create_reply(&ws, &index, &id, &body, false, &author(&who, &ws)?)?;
             Ok(json!({ "id": event.id }))
         }
-        Command::Edit { id, body, label, author: who } => {
+        Command::Edit { id, body, author: who } => {
             let (ws, index) = open_workspace(&cwd)?;
             let state = derived(&index, &id)?;
-            let mut fields = Map::new();
-            if let Some(body) = body {
-                fields.insert("body".into(), json!(body));
+            if body.is_empty() && state["kind"] == "reply" {
+                bail!("a reply's body can't be empty; delete the reply instead");
             }
-            if let Some(label) = label {
-                if state["kind"] == "reply" {
-                    bail!("replies have no label");
-                }
-                fields.insert("label".into(), if label.is_empty() { Value::Null } else { json!(label) });
-            }
-            if fields.is_empty() {
-                bail!("nothing to change: pass --body or --label");
-            }
+            let fields = Map::from_iter([("body".into(), json!(body))]);
             ops::append_event(&ws, &index, &id, "edit", fields, &author(&who, &ws)?)?;
             Ok(json!({ "id": id }))
+        }
+        Command::Tag { id, tags, remove, author: who } => tag(&id, &tags, remove, &who, &cwd),
+        Command::Tags { declare, description, undeclare } => {
+            let (ws, _) = open_workspace(&cwd)?;
+            if let Some(tag) = &declare {
+                ws.declare_tag(tag, description.as_deref(), false)?;
+            }
+            if let Some(tag) = &undeclare {
+                if !ws.tags().contains_key(tag) {
+                    bail!("{tag} isn't declared");
+                }
+                ws.declare_tag(tag, None, true)?;
+            }
+            Ok(tags_of(&ws, &read_index(&ws)))
         }
         Command::Status { id, status, author: who } => {
             let (ws, index) = open_workspace(&cwd)?;
@@ -165,6 +170,58 @@ fn mark_read(ids: &[String], all: bool, who: &Author, cwd: &Path) -> anyhow::Res
     read::ensure_reader(&ws, &index, &reader)?;
     read::mark(&ws, &reader, read::heads(&events, &threads))?;
     Ok(json!({ "annotations": threads }))
+}
+
+/// Fails unless every one of `tags` is a tag declared in `ws` (§5.3.1).
+fn check_declared(ws: &Workspace, tags: &[String]) -> anyhow::Result<()> {
+    let declared = ws.tags();
+    if let Some(tag) = tags.iter().find(|t| !annox_core::replay::is_tag(t)) {
+        bail!("{tag:?} isn't a tag: use no spaces or commas");
+    }
+    let undeclared: Vec<&str> = tags.iter().filter(|t| !declared.contains_key(*t)).map(String::as_str).collect();
+    if undeclared.is_empty() {
+        return Ok(());
+    }
+    let known = if declared.is_empty() {
+        "no tags are declared yet".to_owned()
+    } else {
+        format!("declared: {}", declared.keys().cloned().collect::<Vec<_>>().join(", "))
+    };
+    bail!(
+        "{} isn't declared ({known}); declare it with `annox tags --declare {}` if the workspace should use it",
+        undeclared.join(", "),
+        undeclared[0]
+    )
+}
+
+/// The declared tags of `ws` and how many threads that aren't deleted have
+/// each tag, declared or not.
+fn tags_of(ws: &Workspace, index: &Index) -> Value {
+    let mut used: std::collections::BTreeMap<String, u64> = Default::default();
+    let events: Vec<Event> = index.events.values().map(|(e, _)| e.clone()).collect();
+    for state in annox_core::replay::derive_all(&events).values().filter(|s| s["deleted"] == json!(false)) {
+        for tag in state["tags"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            *used.entry(tag.to_owned()).or_default() += 1;
+        }
+    }
+    json!({ "declared": ws.tags(), "used": used })
+}
+
+fn tag(id: &str, tags: &[String], remove: bool, who: &Author, cwd: &Path) -> anyhow::Result<Value> {
+    let (ws, index) = open_workspace(cwd)?;
+    derived(&index, id)?;
+    if !remove {
+        check_declared(&ws, tags)?;
+    }
+    let who = author(who, &ws)?;
+    let mut changed = Vec::new();
+    for tag in tags {
+        // Each event is written on top of the last, so re-read in between.
+        if ops::tag(&ws, &read_index(&ws), id, tag, remove, &who)?.is_some() {
+            changed.push(tag);
+        }
+    }
+    Ok(json!({ "id": id, "tags": tags, "removed": remove, "changed": changed }))
 }
 
 /// The id of `author`, whose read state is used (§5.13).
@@ -338,17 +395,18 @@ fn create(
     let text = Text::from_raw(&std::fs::read_to_string(&abs)?);
     let (start, end) = find_quote(&text, at)?;
     let replacement = replacement.map(annox_core::text::normalize);
+    check_declared(&ws, &meta.tag)?;
+    let index = read_index(&ws);
     let new = NewAnnotation {
         kind: if replacement.is_some() { "suggestion" } else { "comment" },
         start,
         end,
         body,
-        label: meta.label.as_deref(),
+        tags: &meta.tag,
         replacement: replacement.as_deref(),
         local: meta.local,
         reverts: None,
     };
-    let index = read_index(&ws);
     let event = ops::create_annotation(&ws, &index, &rel, &text, &new, &author(who, &ws)?)?;
     let out = json!({ "id": event.id, "path": rel, "line": line_of(&text, start) });
     Ok(with_advice(out, &text.slice(start, end), replacement.as_deref()))
@@ -451,7 +509,9 @@ impl Filter {
     /// The filters that depend only on the annotation's state.
     fn matches_state(&self, state: &Value) -> bool {
         let author = state["author"]["id"].as_str().unwrap_or_default();
+        let tags = state["tags"].as_array();
         self.kind.as_ref().is_none_or(|k| state["kind"] == json!(k))
+            && self.tag.iter().all(|t| tags.is_some_and(|tags| tags.iter().any(|x| x == t)))
             && (self.author.is_empty() || self.author.iter().any(|a| a == author))
             && !self.not_author.iter().any(|a| a == author)
     }
@@ -553,7 +613,6 @@ fn item(
         "status": state["status"],
         "author": state["author"],
         "created": state["created"],
-        "label": state["label"],
         "body": state["body"],
         "editedBy": state["editedBy"],
         "quote": quote,
@@ -566,6 +625,9 @@ fn item(
     }
     if let Some(reverts) = state.get("reverts") {
         view["reverts"] = reverts.clone();
+    }
+    if state["tags"].as_array().is_some_and(|t| !t.is_empty()) {
+        view["tags"] = state["tags"].clone();
     }
     // Closed annotations aren't resolved against the document (§4.4.1).
     if let (Some(target), Some(text), false) = (&target, text, closed) {
@@ -689,7 +751,7 @@ fn revert(id: &str, then_accept: bool, body: Option<&str>, who: &Author, cwd: &P
                 start,
                 end,
                 body,
-                label: None,
+                tags: &[],
                 replacement: Some(&target.selectors.quote.exact),
                 local: index.events.get(id).is_some_and(|(_, loc)| loc.area == Area::Local),
                 reverts: Some(id),

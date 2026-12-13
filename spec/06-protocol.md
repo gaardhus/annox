@@ -63,7 +63,7 @@ Unless disabled, the server publishes a diagnostic for every open root annotatio
 
 | Annotation | Range | Severity | Message |
 |---|---|---|---|
-| Comment | resolved range | Hint | first line of the body, or the label, or "Highlight" |
+| Comment | resolved range | Hint | first line of the body, or its tags, or "Highlight" |
 | Suggestion, applicable | resolved range | Information | `Suggestion: "<quote>" → "<replacement>"` |
 | Suggestion, stale but located (step 4 or 6) | resolved range | Information | the above, prefixed with "Stale" |
 | Conflicted annotation | resolved range | Warning | the above, prefixed with "Conflict" |
@@ -78,7 +78,7 @@ Compact mode changes only the message. Show the author and a one-line preview of
 
 Hovering over an annotated range returns the thread as Markdown: the root's author, time, and body, then each reply, each with its reactions (§2.5.7). For suggestions, the proposed change comes first, with who approved it (§4.4.2). Where ranges overlap, every thread at the position is returned. Like diagnostics, hover covers only open annotations: resolved threads and closed suggestions are not shown. An orphaned annotation with a suggested location (§3.7.4) is shown when hovering over that location, marked as orphaned.
 
-The server SHOULD show the label and number of visible replies when present. A suggestion preview SHOULD use a fenced Markdown diff of the original quote and proposed replacement. For stale suggestions with a resolved range, the server SHOULD also show the current text separately.
+The server SHOULD show the tags and number of visible replies when present. A suggestion preview SHOULD use a fenced Markdown diff of the original quote and proposed replacement. For stale suggestions with a resolved range, the server SHOULD also show the current text separately.
 
 ### 6.5.3 Code actions and commands
 
@@ -123,7 +123,7 @@ The server advertises `workspaceSymbolProvider` and answers `workspace/symbol` w
   "created": "2026-09-28T14:33:00Z",
   "body": null,
   "editedBy": null,
-  "label": null,
+  "tags": [],
   "status": "open",
   "edit": { "replacement": "we show that" },
   "retargetedBy": null,
@@ -173,10 +173,10 @@ Every request that changes something writes the corresponding events (§2.4), th
 |---|---|---|
 | `annox/annotations` | `{ textDocument, includeClosed?: boolean, includeDeleted?: boolean }` | Returns `{ annotations: AnnotationView[], document: DocumentInfo }`. It changes nothing. |
 | `annox/annotationsAt` | `{ textDocument, range, includeDeleted?: boolean }` | Returns `{ annotations: AnnotationView[] }`: every root annotation whose text overlaps `range`, or contains it when `range` is empty, closed ones included (§4.4.1). Empty text, such as an accepted deletion's, counts when it is inside `range` or at either end of it. Each comes with `quote`, the text it was made on, and `at`, the Range of its text now. Closed ones have no `resolution`, since they aren't resolved (§4.4.1); `at` takes its place. An accepted suggestion's text is its replacement, located by resolving its anchor with `replacement` as the quote. Annotations whose text isn't found are left out. Changes nothing, and doesn't change what `annox/didChangeAnnotations` pushes. |
-| `annox/create` | `{ textDocument, kind: "comment" \| "suggestion", range, body?, label?, replacement?, local?: boolean }` | `create` event. The anchor is computed from the buffer (§3.6). For a suggestion, `replacement` is required. With `local: true`, the annotation is local-only (§5.11). |
+| `annox/create` | `{ textDocument, kind: "comment" \| "suggestion", range, body?, tags?: string[], replacement?, local?: boolean }` | `create` event. The anchor is computed from the buffer (§3.6). For a suggestion, `replacement` is required. With `local: true`, the annotation is local-only (§5.11). Fails with `UndeclaredTag` if a tag isn't declared (§5.3.1). |
 | `annox/reply` | `{ parent, body, local?: boolean }` | `create` of a reply. It is local if `local` is true or the parent is local (§5.11). |
 | `annox/publish` | `{ annotations: Id[] }` | Publishes local annotations and their local replies (§5.11). Returns the published AnnotationViews. |
-| `annox/edit` | `{ annotation, body?, label? }` | `edit` event. |
+| `annox/edit` | `{ annotation, body }` | `edit` event. |
 | `annox/setStatus` | `{ annotation, status }` | `status` event. Not for `accepted`: use `annox/accept`. |
 | `annox/accept` | `{ annotation }` | Applies the suggestion (below). |
 | `annox/acceptAll` | `{ annotations: Id[], confirmed?: boolean }` | Bulk accept (below). Returns `{ results: ({ annotation, accepted: true } \| { annotation, error })[] }`. |
@@ -185,6 +185,9 @@ Every request that changes something writes the corresponding events (§2.4), th
 | `annox/reattach` | `{ annotation, range }` | A user-confirmed location for an orphaned comment (§3.7.4): `reanchor` event. Suggestions use `annox/retarget` instead. |
 | `annox/delete`, `annox/restore` | `{ annotation }` | `delete` or `restore` event. |
 | `annox/react` | `{ annotation, reaction, removed?: boolean }` | `react` event (§2.4) by the session's author, on any kind of annotation. With `removed: true`, removes the reaction. Writes nothing if the session's author already has that reaction, or with `removed`, doesn't have it. Approving a suggestion is `reaction: "👍"` (§4.4.2). |
+| `annox/tag` | `{ annotation, tag, removed?: boolean }` | `tag` event (§2.4) on a comment or suggestion. With `removed: true`, removes the tag. Writes nothing if the tag is already present, or with `removed`, absent. Adding fails with `UndeclaredTag` if the tag isn't declared (§5.3.1). |
+| `annox/tags` | `{ textDocument }` | Returns `{ declared: { [tag]: { description? } }, used: { [tag]: number } }` for the workspace of `textDocument`: the declared tags (§5.3.1), and how many comments and suggestions, other than deleted ones, have each tag, declared or not. Changes nothing. |
+| `annox/declareTag` | `{ textDocument, tag, description?: string, removed?: boolean }` | Declares `tag` in the workspace of `textDocument`, or with `removed: true` removes its declaration, by rewriting `annox.json` (§5.3.1). Fails with `InvalidParams` if `tag` isn't a tag (§2.4). Returns what `annox/tags` returns. It writes no events. |
 | `annox/resolveConflict` | `{ annotation, field, value, revert?: boolean }` | Writes the resolving event described in §2.5.4, with `after` covering all competing heads. `value` has the type of the field. For a status conflict involving `accepted`, `revert: true` asks the server to revert the edit (§4.3.3), applied as below. |
 | `annox/moveDocument` | `{ from: DocumentUri, to: DocumentUri }` | Re-attaches a missing document (§5.7.3): `move` events for the documents at `from`. |
 | `annox/history` | `{ annotation }` | Returns the events of the annotation's thread (its root's and every reply's, also when `annotation` is a reply) in the order of §2.5.5, for history views. Changes nothing. |
@@ -231,6 +234,7 @@ Failed requests use JSON-RPC errors with these codes. They are outside the range
 | 1007 | `EditNotApplied` | The client declined or failed the `workspace/applyEdit`. |
 | 1008 | `NeedsReview` | In a bulk accept: the suggestion resolves only by step 3 or 5 and must be accepted individually (§4.3). |
 | 1009 | `Overlap` | In a bulk accept: the suggestion's range overlaps one already chosen in the same batch. |
+| 1010 | `UndeclaredTag` | The tag isn't declared in the workspace (§5.3.1). Clients SHOULD offer to declare it with `annox/declareTag` and try again. |
 
 ## 6.7 Conformance
 

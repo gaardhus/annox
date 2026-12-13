@@ -242,3 +242,29 @@ fn channel_pushes_threads_addressed_to_the_agent() {
     let thread: Value = serde_json::from_str(params["content"].as_str().unwrap()).unwrap();
     assert_eq!(thread["body"], "@Agent, is this a typo?");
 }
+
+#[test]
+fn tags() {
+    let (_dir, config) = setup();
+    let created = exchange(
+        &config,
+        &[
+            call(1, "comment", json!({ "file": "paper.md", "quote": "prove", "body": "How?", "tags": "proof" })),
+            call(2, "declare_tag", json!({ "tag": "proof", "description": "Check the argument" })),
+            call(3, "list_tags", json!({})),
+            call(4, "comment", json!({ "file": "paper.md", "quote": "prove", "body": "How?", "tags": "proof" })),
+            call(5, "highlight", json!({ "file": "paper.md", "quote": "tight" })),
+        ],
+    );
+    assert_eq!(created[0]["result"]["isError"], true, "undeclared: {}", created[0]);
+    assert!(created[0]["result"]["content"][0]["text"].as_str().unwrap().contains("--declare proof"));
+    assert_eq!(output(&created[2])["declared"]["proof"]["description"], "Check the argument");
+    let b = output(&created[4])["id"].clone();
+
+    let responses = exchange(
+        &config,
+        &[call(1, "tag", json!({ "id": b, "tags": "proof" })), call(2, "list_annotations", json!({ "tag": "proof" }))],
+    );
+    assert_eq!(output(&responses[0])["changed"], json!(["proof"]));
+    assert_eq!(output(&responses[1]).as_array().unwrap().len(), 2);
+}

@@ -13,7 +13,9 @@
     "replacement": ""
   },
   "kind": "suggestion",
-  "label": "blameless",
+  "tags": [
+    "blameless"
+  ],
   "target": {
     "path": "postmortem.md",
     "selectors": {

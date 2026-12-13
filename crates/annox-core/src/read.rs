@@ -121,7 +121,7 @@ impl ReadState {
     }
 
     /// Whether annotation `id`, with events `own`, has an event `reader`
-    /// hasn't seen (§5.13): one by someone else, other than a `reanchor`, that
+    /// hasn't seen (§5.13): a substantive change by someone else that
     /// is neither a seen head, nor an ancestor of a seen head or of one of the
     /// reader's own events.
     pub fn is_unread(&self, reader: &str, own: &[Event], id: &str) -> bool {
@@ -138,8 +138,7 @@ impl ReadState {
             .collect();
         let behind = log.ancestors_of(covering.iter().copied());
         log.events.values().any(|e| {
-            e.kind != "reanchor"
-                && e.kind != "react"
+            !matches!(e.kind.as_str(), "reanchor" | "react" | "tag")
                 && author_id(e) != Some(reader)
                 && !covering.contains(&e.id.as_str())
                 && !behind.contains(e.id.as_str())
@@ -402,9 +401,13 @@ mod tests {
     }
 
     #[test]
-    fn reactions_are_not_unread() {
-        let events = vec![ev("a", &[], "create", BOB), ev("b", &["a"], "react", BOB)];
-        assert!(!seen(&["a"]).is_unread(ADA, &events, "a"));
+    fn reactions_and_tags_are_not_unread() {
+        for kind in ["react", "tag"] {
+            let events = vec![ev("a", &[], "create", BOB), ev("b", &["a"], kind, BOB)];
+            assert!(!seen(&["a"]).is_unread(ADA, &events, "a"), "{kind}");
+            // Ignoring metadata mustn't hide the unseen comment beneath it.
+            assert!(ReadState::default().is_unread(ADA, &events, "a"));
+        }
     }
 
     #[test]
@@ -498,7 +501,7 @@ mod tests {
             start: 0,
             end: 5,
             body: Some("Hi"),
-            label: None,
+            tags: &[],
             replacement: None,
             local: false,
             reverts: None,

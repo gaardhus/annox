@@ -19,6 +19,8 @@ Revising a paragraph, even when asked to rewrite or tighten it, means one sugges
 group changes only when one makes no sense without the other. \
 When `suggest` returns a `hint`, the suggestion bundles separate changes: follow it. \
 Read review comments with `list_annotations`, and answer with `reply`, `suggest`, and `set_status`. \
+To group related threads, `tag` them with a tag from `list_tags`. \
+Tags must be declared: if none fits, ask the user before calling `declare_tag`. \
 To pick up what others changed since your last session, list with `unread`, and `mark_read` each thread you dealt with. \
 Bodies are Markdown: write ≈ or \"about\" rather than `~`, since two single tildes strike through the text between them.";
 
@@ -74,7 +76,8 @@ const OCCURRENCE: (&str, &str, bool, &str) = (
     false,
     "Which occurrence of the quote to target (1-based), when it occurs more than once.",
 );
-const LABEL: (&str, &str, bool, &str) = ("label", "string", false, "A short label, such as a category.");
+const TAGS: (&str, &str, bool, &str) =
+    ("tags", "string", false, "Tags, comma-separated. Each must be declared: see list_tags.");
 const LOCAL: (&str, &str, bool, &str) =
     ("local", "boolean", false, "Keep the annotation private to this machine, as a draft.");
 
@@ -99,6 +102,7 @@ const TOOLS: &[Tool] = &[
             ("quote", "string", false, "Only annotations on this text, exactly as it appears in `file` (required), including resolved, accepted, rejected and withdrawn ones unless `status` is given: everything said about a passage. An accepted suggestion is on the text it put in."),
             OCCURRENCE,
             ("lines", "string", false, "Only annotations on these lines of `file` (required), closed ones included as with `quote`: `N`, `N,M`, or `N,` for N to the end."),
+            ("tag", "string", false, "Only annotations with these tags, comma-separated: all of them."),
         ],
         read_only: true,
     },
@@ -117,6 +121,7 @@ const TOOLS: &[Tool] = &[
             ("mine", "boolean", false, "Only threads you started."),
             ("others", "boolean", false, "Skip threads you started."),
             ("unread", "boolean", false, "Only threads others changed since you last marked them read with mark_read."),
+            ("tag", "string", false, "Only threads with these tags, comma-separated: all of them."),
         ],
         read_only: true,
     },
@@ -141,7 +146,7 @@ const TOOLS: &[Tool] = &[
         command: "comment",
         description: "Comment on a passage of a file.",
         positional: &["file"],
-        params: &[FILE, QUOTE, ("body", "string", true, "The comment, in Markdown."), OCCURRENCE, LABEL, LOCAL],
+        params: &[FILE, QUOTE, ("body", "string", true, "The comment, in Markdown."), OCCURRENCE, TAGS, LOCAL],
         read_only: false,
     },
     Tool {
@@ -149,7 +154,7 @@ const TOOLS: &[Tool] = &[
         command: "highlight",
         description: "Highlight a passage of a file: a comment with no body.",
         positional: &["file"],
-        params: &[FILE, QUOTE, OCCURRENCE, LABEL, LOCAL],
+        params: &[FILE, QUOTE, OCCURRENCE, TAGS, LOCAL],
         read_only: false,
     },
     Tool {
@@ -166,7 +171,7 @@ const TOOLS: &[Tool] = &[
             ("replacement", "string", true, "Text to replace the quote with. Empty to suggest deleting it."),
             ("body", "string", false, "Why, in Markdown."),
             OCCURRENCE,
-            LABEL,
+            TAGS,
             LOCAL,
         ],
         read_only: false,
@@ -182,9 +187,9 @@ const TOOLS: &[Tool] = &[
     Tool {
         name: "edit",
         command: "edit",
-        description: "Change the body or label of an annotation or reply.",
+        description: "Change the body of an annotation or reply.",
         positional: &["id"],
-        params: &[ID, ("body", "string", false, "New body."), ("label", "string", false, "New label; empty removes it.")],
+        params: &[ID, ("body", "string", true, "New body.")],
         read_only: false,
     },
     Tool {
@@ -258,6 +263,37 @@ const TOOLS: &[Tool] = &[
         read_only: false,
     },
     Tool {
+        name: "tag",
+        command: "tag",
+        description: "Tag a comment or suggestion, or remove tags. Tags group threads, for example by topic. Each tag must be declared: list_tags lists them.",
+        positional: &["id", "tags"],
+        params: &[
+            ID,
+            ("tags", "string", true, "Tags, comma-separated."),
+            ("remove", "boolean", false, "Remove the tags instead."),
+        ],
+        read_only: false,
+    },
+    Tool {
+        name: "list_tags",
+        command: "tags",
+        description: "List the tags declared for the workspace, with their descriptions and how many threads have each, and tags in use that aren't declared.",
+        positional: &[],
+        params: &[],
+        read_only: true,
+    },
+    Tool {
+        name: "declare_tag",
+        command: "tags",
+        description: "Declare a new tag for the workspace, so that annotations can use it. Tags are shared by everyone working on the files, so only declare one the user agreed to.",
+        positional: &[],
+        params: &[
+            ("tag", "string", true, "The tag: no spaces or commas."),
+            ("description", "string", false, "What the tag is for."),
+        ],
+        read_only: false,
+    },
+    Tool {
         name: "delete",
         command: "delete",
         description: "Hide an annotation or reply. Its history is kept, and `restore` undoes it.",
@@ -276,11 +312,13 @@ const TOOLS: &[Tool] = &[
 ];
 
 /// CLI option names that differ from tool parameter names.
-fn option_name(param: &str) -> &str {
-    match param {
-        "replacement" => "replace",
-        "not_author" => "not-author",
-        other => other,
+fn option_name<'a>(tool: &Tool, param: &'a str) -> &'a str {
+    match (tool.name, param) {
+        ("declare_tag", "tag") => "declare",
+        (_, "replacement") => "replace",
+        (_, "not_author") => "not-author",
+        (_, "tags") => "tag",
+        (_, other) => other,
     }
 }
 
@@ -326,11 +364,11 @@ fn command_line(tool: &Tool, arguments: &Value, config: &Config) -> Result<Vec<S
             Some(_) if tool.positional.contains(name) => {}
             Some(v) if *ty == "boolean" => {
                 if v.as_bool().ok_or_else(|| format!("{name}: expected a boolean"))? {
-                    args.push(format!("--{}", option_name(name)));
+                    args.push(format!("--{}", option_name(tool, name)));
                 }
             }
             Some(v) => {
-                args.push(format!("--{}", option_name(name)));
+                args.push(format!("--{}", option_name(tool, name)));
                 args.push(as_string(v).map_err(|e| format!("{name}: {e}"))?);
             }
         }
@@ -344,7 +382,8 @@ fn command_line(tool: &Tool, arguments: &Value, config: &Config) -> Result<Vec<S
     if let (Some(author), "list" | "report") = (&config.author, tool.command) {
         args.extend(["--as".into(), author.clone()]);
     }
-    if !tool.read_only {
+    // Declaring a tag writes `annox.json`, not an event, so it has no author.
+    if !tool.read_only && tool.command != "tags" {
         if let Some(author) = &config.author {
             args.extend(["--author".into(), author.clone()]);
         }

@@ -1,1 +1,20 @@
-{ "format": 1 }
+{
+  "format": 1,
+  "tags": {
+    "blameless": {
+      "description": "Names a person rather than a gap in the process"
+    },
+    "blocking": {
+      "description": "Must be fixed before the document is shared"
+    },
+    "nit": {
+      "description": "Small fix, take it or leave it"
+    },
+    "question": {
+      "description": "Needs an answer from the author"
+    },
+    "root-cause": {
+      "description": "What caused the incident"
+    }
+  }
+}

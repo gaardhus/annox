@@ -56,10 +56,14 @@ export function oneLine(s: string, max = 100): string {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
+export function tagLine(a: AnnotationView): string | undefined {
+  return a.tags?.map((tag) => `#${tag}`).join(" ") || undefined;
+}
+
 /** A short summary, without the kind. */
 export function summary(a: AnnotationView): string {
   if (a.kind === "suggestion") return `→ ${oneLine(a.edit?.replacement ?? "") || "(delete)"}`;
-  return oneLine(firstLine(a.body) || a.label || "(highlight)");
+  return oneLine(firstLine(a.body) || tagLine(a) || "(highlight)");
 }
 
 export function describe(a: AnnotationView): string {
@@ -129,6 +133,7 @@ export function eventActions(events: HistoryEvent[]): string[] {
   const created: Record<string, string> = { comment: "commented", suggestion: "suggested", reply: "replied" };
   const replies = new Set(events.filter((e) => e.type === "create" && e.kind === "reply").map((e) => e.id));
   return events.map((e) => {
+    if (e.type === "tag") return `${e.removed ? "untagged" : "tagged"} ${e.tag}`;
     const verb =
       e.type === "create"
         ? (created[String(e.kind)] ?? "created")

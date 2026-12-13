@@ -149,6 +149,18 @@ fn str_field<'e>(e: &'e Event, name: &str) -> Option<&'e str> {
     e.field(name).and_then(Value::as_str)
 }
 
+/// Whether `tag` is a tag (§2.4): non-empty, with no whitespace and no
+/// commas, so that a list of them can be written comma-separated.
+pub fn is_tag(tag: &str) -> bool {
+    !tag.is_empty() && !tag.chars().any(|c| c.is_whitespace() || c == ',')
+}
+
+/// Whether field `name` of `e` is absent, or an array of strings that each
+/// pass `valid`.
+fn optional_list(e: &Event, name: &str, valid: impl Fn(&str) -> bool) -> bool {
+    e.field(name).is_none_or(|v| v.as_array().is_some_and(|a| a.iter().all(|x| x.as_str().is_some_and(&valid))))
+}
+
 /// Whether `e` has the fields a `create` of `kind` requires and none it
 /// mustn't have (§2.4). Anything else is invalid, and with an invalid
 /// `create` there is no annotation: a suggestion without a replacement must
@@ -167,13 +179,13 @@ fn valid_create(kind: &str, e: &Event) -> bool {
             e.field("target").is_some_and(Value::is_object)
                 && absent("parent")
                 && optional_str("body")
-                && optional_str("label")
+                && optional_list(e, "tags", is_tag)
                 && edit
         }
         "reply" => {
             e.field("parent").is_some_and(Value::is_string)
                 && str_field(e, "body").is_some_and(|b| !b.is_empty())
-                && ["target", "label", "edit", "reverts"].into_iter().all(absent)
+                && ["target", "tags", "edit", "reverts"].into_iter().all(absent)
         }
         _ => false,
     }
@@ -192,7 +204,6 @@ fn annotation_writes(kind: &str, root_id: &str, e: &Event) -> Writes {
             w.insert("body", e.field("body").cloned().unwrap_or(Value::Null));
             w.insert("deleted", json!(false));
             if is_root {
-                w.insert("label", e.field("label").cloned().unwrap_or(Value::Null));
                 w.insert("status", json!(["open", null]));
                 w.insert("target", e.field("target").cloned().unwrap_or(Value::Null));
             }
@@ -211,12 +222,6 @@ fn annotation_writes(kind: &str, root_id: &str, e: &Event) -> Writes {
                     return Writes::new();
                 }
                 w.insert("body", body.clone());
-            }
-            if let Some(label) = e.field("label") {
-                if kind == "reply" || !(label.is_null() || label.is_string()) {
-                    return Writes::new();
-                }
-                w.insert("label", label.clone());
             }
         }
         "status" if is_root => {
@@ -296,6 +301,45 @@ fn reactions<'a>(log: &Log<'a>) -> BTreeMap<&'a str, Vec<&'a Event>> {
     present
 }
 
+/// What a `create` or `tag` event says about tags (§2.5.8): for each tag,
+/// whether it adds it. Other events, and invalid ones, say nothing.
+fn tag_writes<'e>(e: &'e Event, root_id: &str) -> Vec<(&'e str, bool)> {
+    if e.kind == "create" && e.id == root_id {
+        let tags = e.field("tags").and_then(Value::as_array).into_iter().flatten();
+        return tags.filter_map(Value::as_str).map(|t| (t, true)).collect();
+    }
+    if e.kind != "tag" {
+        return vec![];
+    }
+    let Some(m) = str_field(e, "tag").filter(|t| is_tag(t)) else { return vec![] };
+    match e.field("removed") {
+        None => vec![(m, true)],
+        Some(Value::Bool(removed)) => vec![(m, !removed)],
+        Some(_) => vec![],
+    }
+}
+
+/// The tags present on a log (§2.5.8), sorted. Each tag is a field of its
+/// own, present if any of its heads adds it, so concurrent changes never
+/// conflict.
+fn tags<'a>(log: &Log<'a>) -> Vec<&'a str> {
+    let mut writers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for (id, e) in &log.events {
+        for (tag, _) in tag_writes(e, &log.root.id) {
+            writers.entry(tag).or_default().push(id);
+        }
+    }
+    writers
+        .into_iter()
+        .filter(|(tag, ids)| {
+            log.field_heads(ids)
+                .iter()
+                .any(|h| tag_writes(log.events[h], &log.root.id).iter().any(|(t, adds)| t == tag && *adds))
+        })
+        .map(|(tag, _)| tag)
+        .collect()
+}
+
 fn by(e: &Event) -> Value {
     json!({ "author": e.author, "time": e.time })
 }
@@ -354,7 +398,7 @@ pub fn derive_annotation(events: &[Event], id: &str) -> Option<Value> {
     out.insert("editedBy".into(), if source.kind == "edit" { by(source) } else { Value::Null });
     let reactions = reactions(&log);
     if kind != "reply" {
-        out.insert("label".into(), fields.values["label"].clone());
+        out.insert("tags".into(), json!(tags(&log)));
         let status = &fields.values["status"];
         out.insert("status".into(), status[0].clone());
         if kind == "suggestion" {
@@ -476,6 +520,19 @@ pub fn reverts_of(events: &[Event], id: &str) -> Vec<Value> {
         .filter_map(|e| derive_annotation(events, &e.id))
         .filter(|s| s["kind"] == "suggestion" && s["deleted"] == json!(false))
         .collect()
+}
+
+/// The derived state of every annotation with a `create` event among
+/// `events` (§2.5.6), by id.
+pub fn derive_all(events: &[Event]) -> BTreeMap<String, Value> {
+    // Group once, so each annotation only replays its own events.
+    let mut by_annotation: BTreeMap<&str, Vec<Event>> = BTreeMap::new();
+    for e in events {
+        if let Some(a) = e.annotation.as_deref() {
+            by_annotation.entry(a).or_default().push(e.clone());
+        }
+    }
+    by_annotation.iter().filter_map(|(id, events)| Some((id.to_string(), derive_annotation(events, id)?))).collect()
 }
 
 /// The heads of document record `id`, for the `after` of a new event.

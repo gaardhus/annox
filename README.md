@@ -27,7 +27,7 @@ Here it is in Neovim: replying to a comment, commenting on a selection, acceptin
   <img src="assets/nvim-demo.gif" alt="annox in Neovim: replying to a comment, commenting on a selection, accepting a suggestion, and suggesting edits in suggestion mode" width="972">
 </p>
 
-To try it, [`examples/`](examples/) has two documents, already reviewed by two authors. `proposal.md` is short, with open, approved, resolved, accepted, rejected, and orphaned annotations, and a few reactions. `postmortem.md` is more advanced: three annotations on the same sentence, multi-line rewrites, a deletion, an accepted suggestion with a revert waiting for review, a withdrawn suggestion, one gone stale after the author edited the text and one orphaned after they removed it, and a long thread with an @mention, an edited comment and a deleted reply. Open either in an editor with annox, or run `annox report --verbose` in that directory.
+To try it, [`examples/`](examples/) has two documents, already reviewed by two authors. `proposal.md` is short, with open, approved, resolved, accepted, rejected, and orphaned annotations, and a few reactions. `postmortem.md` is more advanced: three annotations on the same sentence, multi-line rewrites, a deletion, an accepted suggestion with a revert waiting for review, a withdrawn suggestion, one gone stale after the author edited the text and one orphaned after they removed it, a long thread with an @mention, an edited comment and a deleted reply, and tagged threads. Open either in an editor with annox, or run `annox report --verbose` in that directory.
 
 ## Reference implementation
 
@@ -103,7 +103,8 @@ Annotate:
   highlight  Highlight a quote in FILE: a comment with no body
   suggest    Suggest a replacement for a quote in FILE
   reply      Reply to a comment or suggestion
-  edit       Change the body or label of an annotation
+  edit       Change the body of an annotation or reply
+  tag        Tag a comment or suggestion, or remove tags; a tag must be declared first (see `annox tags`)
 
 Review:
   status     Set a status: open or resolved (comments), open, rejected or withdrawn (suggestions)
@@ -118,6 +119,7 @@ Review:
 
 Workspace:
   init       Create a workspace in DIR (default: the current directory)
+  tags       Print the workspace's declared tags and how many threads have each, or declare one
   commit     Commit the uncommitted annotation events to git, and nothing else
 
 Servers:
@@ -155,6 +157,14 @@ annox accept SUGGESTION_ID
 annox revert SUGGESTION_ID                # changed your mind: suggests the original text back
 ```
 
+To group related threads, tag them:
+
+```sh
+annox tags --declare proof --description "Check the argument"   # declare a tag once per workspace
+annox tag COMMENT_ID proof
+annox list --tag proof                    # threads with that tag
+```
+
 To keep track of a workspace:
 
 ```sh
@@ -167,6 +177,8 @@ annox commit --dry-run                             # what `annox commit` would c
 ```
 
 `git blame` credits a line to whoever committed it, which after an accept is usually the person who accepted the suggestion, not the one who made it. `annox blame` prints what `git blame` says of each line, including changes not committed yet, and under it the accepted suggestions whose text is on that line: what each replaced, who suggested it, and who accepted it and when. It finds a suggestion's text the way `list --quote` does, so it's a best guess: text edited since it was accepted isn't credited, and the same words put in elsewhere can be taken for it. It only reads git. Outside a repository it still lists the suggestions.
+
+Tags are declared in `.annox/annox.json`, so everyone tags with the same words: `annox tag` refuses a tag that isn't declared, and `annox tags` lists the declared ones and how many threads have each.
 
 `annox list --unread` lists the threads others changed since you last read them, and every entry says whether it's `unread`. `annox read` marks threads read, and writing to a thread does too. What each author id has read is kept in the git-ignored `.annox/local/read.json`, so an agent with its own id (below) has its own unread list, and its reading doesn't mark anything read for you. `list --as ID` reads as another id.
 

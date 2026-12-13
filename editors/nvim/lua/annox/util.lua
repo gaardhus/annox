@@ -187,6 +187,12 @@ local function describe_edit(a, bufnr)
   return snippet(old, 20) .. " → " .. snippet(new, 30)
 end
 
+local function tag_line(a)
+  if type(a.tags) == "table" and #a.tags > 0 then
+    return "#" .. table.concat(a.tags, " #")
+  end
+end
+
 --- One line describing annotation `a` in a picker or list; pass `bufnr`,
 --- the buffer `a` is on, to show the text a suggestion replaces.
 local function describe(a, bufnr)
@@ -203,7 +209,7 @@ local function describe(a, bufnr)
     local by = author.name or author.id
     return string.format("suggestion%s: %s", by and (" · " .. by) or "", describe_edit(a, bufnr))
   end
-  return string.format("comment: %s", first_line(a.body) or first_line(a.label) or "(highlight)")
+  return string.format("comment: %s", first_line(a.body) or tag_line(a) or "(highlight)")
 end
 
 local pick_ns = vim.api.nvim_create_namespace("annox_pick")
@@ -352,6 +358,7 @@ return {
   client_for = client_for,
   byte_col = byte_col,
   first_line = first_line,
+  tag_line = tag_line,
   request = request,
   visual_range = visual_range,
   before = before,

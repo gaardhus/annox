@@ -10,7 +10,9 @@
   "time": "2026-11-23T09:05:06Z",
   "body": "Either way, this sentence can't stay as it is before we share the postmortem outside the team.",
   "kind": "comment",
-  "label": "blocking",
+  "tags": [
+    "blocking"
+  ],
   "target": {
     "path": "postmortem.md",
     "selectors": {

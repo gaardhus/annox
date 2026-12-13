@@ -24,7 +24,8 @@ pub struct NewAnnotation<'a> {
     pub start: usize,
     pub end: usize,
     pub body: Option<&'a str>,
-    pub label: Option<&'a str>,
+    /// Tags to start with (§2.5.8). Callers check that they're declared.
+    pub tags: &'a [String],
     /// Required for suggestions.
     pub replacement: Option<&'a str>,
     pub local: bool,
@@ -83,8 +84,11 @@ pub fn create_annotation(
     if let Some(body) = new.body {
         fields.insert("body".into(), json!(body));
     }
-    if let Some(label) = new.label {
-        fields.insert("label".into(), json!(label));
+    if let Some(tag) = new.tags.iter().find(|t| !replay::is_tag(t)) {
+        return Err(invalid(format!("{tag:?} isn't a tag: use no spaces or commas")));
+    }
+    if !new.tags.is_empty() {
+        fields.insert("tags".into(), json!(sorted(new.tags)));
     }
     if new.kind == "suggestion" {
         fields.insert("edit".into(), json!({ "replacement": new.replacement.unwrap_or_default() }));
@@ -118,6 +122,15 @@ fn folder_for(index: &Index, doc: &str, area: Area, fallback: &str) -> String {
 
 fn not_found(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("unknown {what}"))
+}
+
+fn invalid(message: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message)
+}
+
+/// `items` sorted, without duplicates.
+fn sorted(items: &[String]) -> Vec<&String> {
+    items.iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect()
 }
 
 /// Creates a reply to root `parent` (§2.4). The reply is local if asked, or
@@ -334,6 +347,47 @@ pub fn react(
     append_event(ws, index, annotation, "react", fields, author).map(Some)
 }
 
+/// The events of annotation `id`.
+fn own_events(index: &Index, id: &str) -> Vec<Event> {
+    index.events.values().filter(|(e, _)| e.annotation.as_deref() == Some(id)).map(|(e, _)| e.clone()).collect()
+}
+
+/// The derived state of comment or suggestion `id`. Fails if it is unknown
+/// or a reply.
+fn root_state(index: &Index, id: &str) -> io::Result<Value> {
+    let state = replay::derive_annotation(&own_events(index, id), id).ok_or_else(|| not_found("annotation"))?;
+    if state["kind"] == "reply" {
+        return Err(invalid(format!("{id} is a reply; tag its thread {} instead", state["parent"])));
+    }
+    Ok(state)
+}
+
+/// Adds `tag` to comment or suggestion `annotation`, or with `removed`
+/// removes it (§2.4). Writes nothing and returns `None` if that wouldn't
+/// change it. Callers check that an added tag is declared (§5.3.1).
+pub fn tag(
+    ws: &Workspace,
+    index: &Index,
+    annotation: &str,
+    tag: &str,
+    removed: bool,
+    author: &Value,
+) -> io::Result<Option<Event>> {
+    if !replay::is_tag(tag) {
+        return Err(invalid(format!("{tag:?} isn't a tag: use no spaces or commas")));
+    }
+    let state = root_state(index, annotation)?;
+    let has = state["tags"].as_array().is_some_and(|t| t.iter().any(|t| t == tag));
+    if has != removed {
+        return Ok(None);
+    }
+    let mut fields = Map::from_iter([("tag".into(), json!(tag))]);
+    if removed {
+        fields.insert("removed".into(), json!(true));
+    }
+    append_event(ws, index, annotation, "tag", fields, author).map(Some)
+}
+
 /// Marks the thread of `annotation` read for `author`, who just wrote to it
 /// (§5.13). Read state is a convenience, so failing to save it isn't an error.
 fn mark_read(ws: &Workspace, index: &Index, annotation: &str, author: &Value) {
@@ -359,7 +413,7 @@ mod tests {
             start: 6,
             end: 11,
             body: Some("Hi"),
-            label: None,
+            tags: &[],
             replacement: None,
             local: false,
             reverts: None,

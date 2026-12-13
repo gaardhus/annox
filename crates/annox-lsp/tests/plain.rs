@@ -57,10 +57,11 @@ fn server_commands_do_not_shadow_vscode_extension_commands() {
 #[test]
 fn hints_group_at_utf16_end_and_count_only_visible_replies() {
     let (_dir, mut c, doc) = setup();
+    c.call("annox/declareTag", json!({"textDocument":doc,"tag":"question"}));
     let root = c.call(
         "annox/create",
         json!({"textDocument":doc,"range":range(7,11),
-        "kind":"comment","body":"Source?","label":"Question"}),
+        "kind":"comment","body":"Source?","tags":["question"]}),
     );
     c.answer("workspace/inlayHint/refresh", Value::Null);
     c.call("annox/reply", json!({"parent":root["id"], "body":"See appendix."}));
@@ -77,7 +78,7 @@ fn hints_group_at_utf16_end_and_count_only_visible_replies() {
     assert_eq!(hints[0]["position"], range(7, 11)["end"]);
     assert_eq!(hints[0]["label"], "2 comments · 1 suggestion");
     let tooltip = hints[0]["tooltip"]["value"].as_str().unwrap();
-    assert!(tooltip.contains("Question · 1 reply") && tooltip.contains("See appendix.") && !tooltip.contains("Gone"));
+    assert!(tooltip.contains("#question · 1 reply") && tooltip.contains("See appendix.") && !tooltip.contains("Gone"));
     assert!(tooltip.contains("- The wiki\n+ Our docs"));
     assert_eq!(c.call("textDocument/inlayHint", json!({"textDocument":doc,"range":range(0,10)})), json!([]));
     c.call("workspace/executeCommand", json!({"command":"annox.lsp.resolve","arguments":[{"annotation":root["id"]}]}));

@@ -95,7 +95,7 @@
           },
           "time": "2026-09-28T14:02:00Z"
         },
-        "label": null,
+        "tags": [],
         "status": "resolved",
         "deleted": false,
         "reactions": {},
@@ -209,7 +209,7 @@
           },
           "time": "2026-09-28T14:04:00Z"
         },
-        "label": null,
+        "tags": [],
         "status": "resolved",
         "deleted": false,
         "reactions": {},
@@ -343,7 +343,7 @@
           },
           "time": "2026-09-28T14:05:00Z"
         },
-        "label": null,
+        "tags": [],
         "status": "resolved",
         "deleted": false,
         "reactions": {},
@@ -352,7 +352,7 @@
     },
     {
       "name": "different-fields",
-      "description": "Concurrent edits to different fields (body vs label) do not conflict.",
+      "description": "Concurrent changes to different fields (body vs a tag) do not conflict.",
       "annotation": "01926d3a-0001-7000-8000-000000000000",
       "events": [
         {
@@ -403,13 +403,13 @@
           "after": [
             "01926d3a-0001-7000-8000-000000000000"
           ],
-          "type": "edit",
+          "type": "tag",
           "author": {
             "id": "mailto:bob@example.org",
             "name": "Bob"
           },
           "time": "2026-09-28T14:03:00Z",
-          "label": "important"
+          "tag": "important"
         }
       ],
       "expected": {
@@ -443,7 +443,9 @@
           },
           "time": "2026-09-28T14:02:00Z"
         },
-        "label": "important",
+        "tags": [
+          "important"
+        ],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -541,7 +543,7 @@
         },
         "body": null,
         "editedBy": null,
-        "label": null,
+        "tags": [],
         "status": "rejected",
         "edit": {
           "replacement": "we show that"
@@ -650,7 +652,7 @@
           },
           "time": "2026-09-28T14:03:00Z"
         },
-        "label": null,
+        "tags": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -754,7 +756,7 @@
           },
           "time": "2026-09-28T14:02:00Z"
         },
-        "label": null,
+        "tags": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -859,7 +861,7 @@
         },
         "body": "Is this tight?",
         "editedBy": null,
-        "label": null,
+        "tags": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -971,7 +973,7 @@
         },
         "body": "Is this tight?",
         "editedBy": null,
-        "label": null,
+        "tags": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -1093,7 +1095,7 @@
         },
         "body": "Is this tight?",
         "editedBy": null,
-        "label": null,
+        "tags": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -1221,7 +1223,7 @@
         },
         "body": null,
         "editedBy": null,
-        "label": null,
+        "tags": [],
         "status": "open",
         "edit": {
           "replacement": "we show"
@@ -1363,7 +1365,7 @@
         },
         "body": null,
         "editedBy": null,
-        "label": null,
+        "tags": [],
         "status": "open",
         "edit": {
           "replacement": "we argue"
@@ -1477,7 +1479,7 @@
         },
         "body": "Is this tight?",
         "editedBy": null,
-        "label": null,
+        "tags": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -1608,7 +1610,7 @@
           },
           "time": "2026-09-28T14:04:00Z"
         },
-        "label": null,
+        "tags": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -1841,7 +1843,7 @@
         },
         "body": null,
         "editedBy": null,
-        "label": null,
+        "tags": [],
         "status": "accepted",
         "edit": {
           "replacement": "we show that"
@@ -1932,7 +1934,7 @@
         },
         "body": null,
         "editedBy": null,
-        "label": null,
+        "tags": [],
         "status": "accepted",
         "edit": {
           "replacement": "we show that"
@@ -2159,7 +2161,7 @@
             }
           }
         },
-        "label": null,
+        "tags": [],
         "deleted": false,
         "body": "Is this tight?",
         "editedBy": null,
@@ -2307,7 +2309,7 @@
             }
           }
         },
-        "label": null,
+        "tags": [],
         "body": "Is this tight?",
         "editedBy": null,
         "status": "open",
@@ -2487,7 +2489,7 @@
             }
           }
         },
-        "label": null,
+        "tags": [],
         "status": "open",
         "edit": {
           "replacement": "we show"
@@ -2628,6 +2630,351 @@
             }
           ]
         },
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "tags-merge",
+      "description": "Tags (§2.5.8): `create` starts with some, `tag` events add and remove them. Ada removes `typo` while Bob, concurrently, removes and re-adds it: the heads of `typo` are a removal and an addition, so it stays, and nothing conflicts. `draft` is added and then removed. A tag with a space is invalid and ignored.",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "comment",
+          "target": {
+            "path": "paper.tex",
+            "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+            "selectors": {
+              "position": {
+                "start": 32,
+                "end": 45
+              },
+              "quote": {
+                "exact": "we prove that",
+                "prefix": "\\section{Results}\nIn Section 3, ",
+                "suffix": " the bound is tight for all $n$."
+              }
+            }
+          },
+          "body": "Is this tight?",
+          "tags": [
+            "typo",
+            "proof"
+          ]
+        },
+        {
+          "id": "01926d3a-0002-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "tag",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:02:00Z",
+          "tag": "typo",
+          "removed": true
+        },
+        {
+          "id": "01926d3a-0003-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "tag",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:03:00Z",
+          "tag": "typo",
+          "removed": true
+        },
+        {
+          "id": "01926d3a-0004-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0003-7000-8000-000000000000"
+          ],
+          "type": "tag",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:04:00Z",
+          "tag": "typo"
+        },
+        {
+          "id": "01926d3a-0005-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0002-7000-8000-000000000000",
+            "01926d3a-0004-7000-8000-000000000000"
+          ],
+          "type": "tag",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:05:00Z",
+          "tag": "draft"
+        },
+        {
+          "id": "01926d3a-0006-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0005-7000-8000-000000000000"
+          ],
+          "type": "tag",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:06:00Z",
+          "tag": "draft",
+          "removed": true
+        },
+        {
+          "id": "01926d3a-0007-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0006-7000-8000-000000000000"
+          ],
+          "type": "tag",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:07:00Z",
+          "tag": "has space"
+        }
+      ],
+      "expected": {
+        "id": "01926d3a-0001-7000-8000-000000000000",
+        "kind": "comment",
+        "author": {
+          "id": "mailto:ada@example.org",
+          "name": "Ada Lovelace"
+        },
+        "created": "2026-09-28T14:01:00Z",
+        "target": {
+          "path": "paper.tex",
+          "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+          "selectors": {
+            "position": {
+              "start": 32,
+              "end": 45
+            },
+            "quote": {
+              "exact": "we prove that",
+              "prefix": "\\section{Results}\nIn Section 3, ",
+              "suffix": " the bound is tight for all $n$."
+            }
+          }
+        },
+        "body": "Is this tight?",
+        "editedBy": null,
+        "tags": [
+          "proof",
+          "typo"
+        ],
+        "status": "open",
+        "deleted": false,
+        "reactions": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "delete-vs-tag",
+      "description": "A tag concurrent with a delete is not a delete conflict (§2.5.3), as with reactions.",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "comment",
+          "target": {
+            "path": "paper.tex",
+            "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+            "selectors": {
+              "position": {
+                "start": 32,
+                "end": 45
+              },
+              "quote": {
+                "exact": "we prove that",
+                "prefix": "\\section{Results}\nIn Section 3, ",
+                "suffix": " the bound is tight for all $n$."
+              }
+            }
+          },
+          "body": "Is this tight?"
+        },
+        {
+          "id": "01926d3a-0002-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "delete",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:02:00Z"
+        },
+        {
+          "id": "01926d3a-0003-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "tag",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:03:00Z",
+          "tag": "later"
+        }
+      ],
+      "expected": {
+        "id": "01926d3a-0001-7000-8000-000000000000",
+        "kind": "comment",
+        "author": {
+          "id": "mailto:ada@example.org",
+          "name": "Ada Lovelace"
+        },
+        "created": "2026-09-28T14:01:00Z",
+        "target": {
+          "path": "paper.tex",
+          "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+          "selectors": {
+            "position": {
+              "start": 32,
+              "end": 45
+            },
+            "quote": {
+              "exact": "we prove that",
+              "prefix": "\\section{Results}\nIn Section 3, ",
+              "suffix": " the bound is tight for all $n$."
+            }
+          }
+        },
+        "body": "Is this tight?",
+        "editedBy": null,
+        "tags": [
+          "later"
+        ],
+        "status": "open",
+        "deleted": true,
+        "reactions": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "create-with-invalid-tag",
+      "description": "A `create` whose `tags` holds something that isn't a tag (§2.4) is invalid, so there is no annotation.",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "comment",
+          "target": {
+            "path": "paper.tex",
+            "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+            "selectors": {
+              "position": {
+                "start": 32,
+                "end": 45
+              },
+              "quote": {
+                "exact": "we prove that",
+                "prefix": "\\section{Results}\nIn Section 3, ",
+                "suffix": " the bound is tight for all $n$."
+              }
+            }
+          },
+          "body": "Is this tight?",
+          "tags": [
+            "two words"
+          ]
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "tag-on-reply",
+      "description": "A `tag` event on a reply is invalid and ignored: replies have no tags.",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "reply",
+          "parent": "01926d3a-ffff-7000-8000-000000000000",
+          "body": "Yes, see Lemma 4."
+        },
+        {
+          "id": "01926d3a-0002-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "tag",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:02:00Z",
+          "tag": "typo"
+        }
+      ],
+      "expected": {
+        "id": "01926d3a-0001-7000-8000-000000000000",
+        "kind": "reply",
+        "author": {
+          "id": "mailto:bob@example.org",
+          "name": "Bob"
+        },
+        "created": "2026-09-28T14:01:00Z",
+        "parent": "01926d3a-ffff-7000-8000-000000000000",
+        "body": "Yes, see Lemma 4.",
+        "editedBy": null,
+        "deleted": false,
+        "reactions": {},
         "conflicts": {}
       }
     }

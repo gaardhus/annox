@@ -58,7 +58,7 @@ fn the_readme_examples_run() {
                 _ => w.clone(),
             })
             .collect();
-        if !matches!(args[0].as_str(), "list" | "show" | "history" | "log" | "report" | "commit" | "blame") {
+        if !matches!(args[0].as_str(), "list" | "show" | "history" | "log" | "report" | "commit" | "blame" | "tags") {
             args.extend(["--author".into(), "urn:test:reader".into()]);
         }
         let out = cli::run(&args, dir.path()).unwrap_or_else(|e| panic!("`{line}` failed: {e:#}"));

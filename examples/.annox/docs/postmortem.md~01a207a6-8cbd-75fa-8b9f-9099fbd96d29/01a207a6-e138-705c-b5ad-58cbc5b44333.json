@@ -13,7 +13,9 @@
     "replacement": "Rolling back took two minutes"
   },
   "kind": "suggestion",
-  "label": "nit",
+  "tags": [
+    "nit"
+  ],
   "target": {
     "path": "postmortem.md",
     "selectors": {

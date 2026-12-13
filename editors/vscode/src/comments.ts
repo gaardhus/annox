@@ -15,6 +15,7 @@ import {
   isUnread,
   key,
   rangeOf,
+  tagLine,
 } from "./store.ts";
 import type { AnnotationView } from "./types.ts";
 
@@ -275,9 +276,15 @@ export class Threads implements vscode.Disposable {
       lines.push(`$(warning) **Conflicting changes:** ${conflicted.join(", ")}. Use *Resolve Conflicts*.`);
     }
     if (a.body) lines.push(bodyMarkdown(a.body));
-    else if (a.label) lines.push(`*${a.label}*`);
-    else if (a.kind === "comment") lines.push("*(highlight)*");
-    return markdown(lines.join("\n\n"));
+    else if (a.kind === "comment" && !a.tags?.length) lines.push("*(highlight)*");
+    const md = markdown(lines.join("\n\n"));
+    // Tags are plain text, even when they contain Markdown punctuation.
+    for (const line of [tagLine(a)]) {
+      if (!line) continue;
+      if (md.value) md.appendMarkdown("\n\n");
+      md.appendText(line);
+    }
+    return md;
   }
 
   /** Rebuilds the threads of a document from the store. */

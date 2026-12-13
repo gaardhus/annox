@@ -124,6 +124,74 @@ impl Workspace {
         fs::write(ignore, text)
     }
 
+    /// The tags declared in `.annox/annox.json` (§5.3.1), each with its
+    /// declaration: an object that may have a `description`. Entries that
+    /// aren't tags are left out.
+    pub fn tags(&self) -> BTreeMap<String, Value> {
+        let marker = fs::read_to_string(self.root.join(".annox").join("annox.json")).unwrap_or_default();
+        let file: Value = serde_json::from_str(&marker).unwrap_or_default();
+        let declared = file["tags"].as_object().into_iter().flatten();
+        declared
+            .filter(|(tag, _)| replay::is_tag(tag))
+            .map(|(tag, d)| (tag.clone(), if d.is_object() { d.clone() } else { Value::Object(Default::default()) }))
+            .collect()
+    }
+
+    /// Declares `tag` in `.annox/annox.json`, with `description` if given,
+    /// or with `removed` takes its declaration away (§5.3.1). Every other
+    /// field of the file is kept.
+    pub fn declare_tag(&self, tag: &str, description: Option<&str>, removed: bool) -> io::Result<()> {
+        if !replay::is_tag(tag) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{tag:?} isn't a tag: use no spaces or commas"),
+            ));
+        }
+        self.check_format()?;
+        // Lock a stable file, since replacing the marker changes its inode.
+        // Hold the lock across the read too, or concurrent declarations can
+        // both succeed while one silently overwrites the other. The lock is
+        // best effort, as for read state: it only guards against two
+        // processes on this copy declaring at once, and a declaration lost
+        // that way shows when the tag is next refused, so a filesystem
+        // without locks mustn't stop anyone from declaring tags.
+        let local = self.root.join(".annox/local");
+        fs::create_dir_all(&local)?;
+        let lock = fs::OpenOptions::new().create(true).write(true).truncate(false).open(local.join("annox.json.lock"));
+        // Released when the file is closed.
+        let _lock = lock.ok().filter(|f| f.lock().is_ok());
+        let path = self.root.join(".annox").join("annox.json");
+        let mut file: Value = serde_json::from_str(&fs::read_to_string(&path)?).map_err(io::Error::other)?;
+        let Some(fields) = file.as_object_mut() else {
+            return Err(io::Error::other(".annox/annox.json isn't a JSON object"));
+        };
+        if !fields.get("tags").is_some_and(Value::is_object) {
+            fields.insert("tags".into(), Value::Object(Default::default()));
+        }
+        let tags = fields["tags"].as_object_mut().expect("just made an object");
+        if removed {
+            tags.remove(tag);
+        } else {
+            let declaration = tags.entry(tag).or_insert_with(|| Value::Object(Default::default()));
+            if !declaration.is_object() {
+                *declaration = Value::Object(Default::default());
+            }
+            if let Some(description) = description {
+                let description = description.trim();
+                if description.is_empty() {
+                    declaration.as_object_mut().expect("an object").remove("description");
+                } else {
+                    declaration["description"] = Value::String(description.to_owned());
+                }
+            }
+        }
+        let tmp = local.join("annox.json.tmp");
+        let mut json = serde_json::to_string_pretty(&file).map_err(io::Error::other)?;
+        json.push('\n');
+        fs::write(&tmp, json)?;
+        fs::rename(&tmp, &path)
+    }
+
     /// The document path (§3.1) of `file`, relative to the workspace root.
     pub fn relative(&self, file: &Path) -> Option<String> {
         let rel = file.strip_prefix(&self.root).ok()?;

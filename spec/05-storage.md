@@ -52,6 +52,24 @@ Document paths (§3.1) are relative to the workspace root.
 - A Viewer MAY read such a workspace on a best-effort basis, and SHOULD warn the user.
 - Readers MUST ignore unknown fields in `annox.json`.
 - `sync` optionally names the workspace's sync hub (§7.2).
+- `tags` optionally declares the tags (§2.4) the workspace uses (§5.3.1).
+
+### 5.3.1 Declared tags
+
+`tags` maps each declared tag to an object, which MAY have a `description`:
+
+```json
+{ "format": 1, "tags": { "typo": {}, "ch2-rewrite": { "description": "Threads about restructuring chapter 2" } } }
+```
+
+Declaring tags keeps one vocabulary, so that the same thing isn't tagged two ways.
+
+- A Client SHOULD NOT add a tag that isn't declared. When the user picks one, it SHOULD offer to declare it first, and agents SHOULD ask the user before declaring one.
+- Readers accept any tag in events, declared or not: events can come from a copy whose `annox.json` is older or newer (§7). Viewers SHOULD mark a tag that isn't declared.
+- A tool that declares a tag rewrites `annox.json`, keeping every other field.
+- Removing a declaration doesn't remove the tag from annotations.
+
+`annox.json` is shared with the workspace's files, for example through version control. A sync hub carries events but not `annox.json` (§7), so a declaration reaches others when they get the workspace's files.
 
 ## 5.4 Event files
 
@@ -197,7 +215,7 @@ Clients MAY track which changes a person hasn't seen yet, so they can point out 
 
 State is kept per **reader**, an author id (§2.7): the identity the tool writes events under. One copy of a workspace can have several readers, such as a person and the agents working for them, and each reader's state is separate.
 
-- An event of an annotation is **unread** by reader *r* if it is valid and not dangling (§2.5.1), its author isn't *r*, it isn't a `reanchor` or a `react` (§2.5.7), and it is neither in *r*'s seen set for the annotation nor an ancestor of an event in that set or of an event by *r*. Ancestry follows `after` links, not ids or times, so events that arrive late, for example from an old branch, are unread whatever their ids.
+- An event of an annotation is **unread** by reader *r* if it is valid and not dangling (§2.5.1), its author isn't *r*, it isn't a `reanchor`, a `react` (§2.5.7) or a `tag` (§2.5.8), and it is neither in *r*'s seen set for the annotation nor an ancestor of an event in that set or of an event by *r*. Ancestry follows `after` links, not ids or times, so events that arrive late, for example from an old branch, are unread whatever their ids.
 - An annotation is unread if it has an unread event. A thread is unread if its root or any of its replies is.
 - **Marking a thread read** adds the current heads of its root and of each reply to the reader's seen sets. Writing an event to a thread, other than a `reanchor`, marks the thread read for its author.
 - **Baseline.** A reader with no entry in the file starts by marking every annotation read, so that existing annotations aren't all unread at once. An entry for a reader with nothing seen is `{ "seen": {} }`.
