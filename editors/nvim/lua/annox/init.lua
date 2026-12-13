@@ -13,6 +13,7 @@ local edit = require("annox.edit")
 local highlight = require("annox.highlight")
 local orphans = require("annox.orphans")
 local qflist = require("annox.qflist")
+local relate = require("annox.relate")
 local render = require("annox.render")
 local store = require("annox.store")
 local suggest_mode = require("annox.suggest_mode")
@@ -69,6 +70,9 @@ M.reply = actions.reply
 M.delete = actions.delete
 M.restore = actions.restore
 M.react = actions.react
+M.tag = relate.tag
+M.link = relate.link
+M.related = relate.related
 M.approve = actions.approve
 M.revert = actions.revert
 M.accept = actions.accept
@@ -334,6 +338,15 @@ local subcommands = {
   approve = function(o)
     M.approve({ removed = o.bang })
   end,
+  tag = function(o)
+    M.tag({ tag = o.fargs[2], removed = o.bang })
+  end,
+  link = function(o)
+    M.link({ removed = o.bang })
+  end,
+  related = function()
+    M.related()
+  end,
   resolve = function(o)
     M.resolve({ visual = o.range > 0, all = o.bang })
   end,
@@ -442,6 +455,7 @@ function M.setup(opts)
         words = args[2] == "overlay" and { "on", "off" }
           or args[2] == "read" and { "all" }
           or args[2] == "view" and vim.tbl_keys(views)
+          or args[2] == "tag" and #args <= 3 and relate.declared_tags(vim.api.nvim_get_current_buf())
           or {}
       end
       return vim.tbl_filter(function(w)

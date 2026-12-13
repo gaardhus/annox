@@ -370,8 +370,11 @@ function M.thread(opts)
       return
     end
     vim.b[fbuf].annox_thread_keys = true
+    local has_links = #(a.links or {}) + #(a.linkedFrom or {}) > 0
     local footer = (a.kind == "suggestion" and a.status == "open" and " a approve ·" or "")
-      .. " + react · e edit · r reply · d delete · q close "
+      .. " + react · e edit · r reply · t tag · L link ·"
+      .. (has_links and " o open linked ·" or "")
+      .. " d delete · q close "
     pcall(vim.api.nvim_win_set_config, win, { footer = footer, footer_pos = "right" })
     -- The float is as wide as the thread's text, which can be narrower than
     -- the footer, and Neovim cuts a footer off on the left. Widen it to fit
@@ -415,6 +418,17 @@ function M.thread(opts)
     map("-", function(id)
       require("annox.actions").react({ annotation = id, removed = true })
     end, "annox: remove a reaction from the message under the cursor")
+    map("t", function()
+      require("annox.relate").tag({ annotation = a.id })
+    end, "annox: tag the thread")
+    map("L", function()
+      require("annox.relate").link({ annotation = a.id })
+    end, "annox: link the thread to another")
+    if has_links then
+      map("o", function()
+        require("annox.relate").related({ annotation = a.id })
+      end, "annox: open a thread linked to this one")
+    end
     if a.kind == "suggestion" and a.status == "open" then
       map("a", function()
         require("annox.actions").approve({ annotation = a.id })
