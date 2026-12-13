@@ -107,7 +107,7 @@ When enabled, the server advertises `inlayHintProvider` and answers `textDocumen
 
 ### 6.5.5 Workspace symbols
 
-The server advertises `workspaceSymbolProvider` and answers `workspace/symbol` with a navigable symbol for each matching open root annotation with a resolved range. Search spans the known workspaces (§6.2), including documents that are not open. Use the buffer text for open documents and saved text otherwise. The symbol name includes the kind, author and a summary. An empty query matches all entries. A nonempty query matches case-insensitively against the name, document path, quoted text or proposed replacement.
+The server advertises `workspaceSymbolProvider` and answers `workspace/symbol` with a navigable symbol for each matching open root annotation with a resolved range. Search spans the known workspaces (§6.2), including documents that are not open. Link pickers pass an optional `annoxDocument: { uri }` parameter to restrict results to that document’s annox workspace. A document outside any workspace yields no matches. Use the buffer text for open documents and saved text otherwise. The symbol name includes the kind, author and a summary, and its `data` is `{ annotation: Id }`, so an annox-aware client can offer the symbols as link targets (§2.5.8). An empty query matches all entries. A nonempty query matches case-insensitively against the name, document path, quoted text or proposed replacement.
 
 ## 6.6 Extension methods
 

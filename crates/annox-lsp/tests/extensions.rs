@@ -595,6 +595,29 @@ fn related_includes_deleted_threads_regardless_of_link_direction() {
     f.client.shutdown();
 }
 
+#[test]
+fn link_picker_scopes_symbols_to_the_source_workspace() {
+    let mut f = setup();
+    let other = tempfile::tempdir().unwrap();
+    Workspace::init(other.path()).unwrap();
+    let file = other.path().join("paper.tex");
+    std::fs::write(&file, DOC).unwrap();
+    let uri = lsp_types::Url::from_file_path(file).unwrap();
+    let c = &mut f.client;
+    c.notify(
+        "textDocument/didOpen",
+        json!({ "textDocument": { "uri": uri, "languageId": "latex", "version": 1, "text": DOC } }),
+    );
+    for doc in [json!(f.uri), json!(uri)] {
+        c.call("annox/create", json!({"textDocument":{"uri":doc},"kind":"comment","range":range(1,3,10)}));
+    }
+    assert_eq!(c.call("workspace/symbol", json!({"query":""})).as_array().unwrap().len(), 2);
+    let hits = c.call("workspace/symbol", json!({"query":"", "annoxDocument":{"uri":f.uri}}));
+    assert_eq!(hits.as_array().unwrap().len(), 1);
+    assert_eq!(hits[0]["location"]["uri"], f.uri);
+    f.client.shutdown();
+}
+
 #[cfg(unix)]
 #[test]
 fn related_keeps_an_external_symlink_unavailable() {

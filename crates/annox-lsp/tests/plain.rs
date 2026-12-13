@@ -102,6 +102,7 @@ fn highlight_checks_version_and_symbols_follow_the_buffer_then_disk() {
     assert_eq!(symbols.as_array().unwrap().len(), 1);
     assert_eq!(symbols[0]["location"]["range"]["start"]["line"], 1);
     assert_eq!(symbols[0]["name"], "Highlight · Ada · wiki");
+    assert!(symbols[0]["data"]["annotation"].as_str().is_some_and(|id| id.len() == 36));
     c.notify("textDocument/didClose", json!({"textDocument":doc}));
     let symbols = c.call("workspace/symbol", json!({"query":"ada"}));
     assert_eq!(symbols[0]["location"], json!({"uri":doc["uri"],"range":range(7,11)}));

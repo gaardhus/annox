@@ -2,18 +2,18 @@
 //! workspace index, but resolve positions against the latest document text.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Component, Path};
 
 use annox_core::anchor::{self, Anchor};
-use annox_core::storage::Index;
+use annox_core::storage::{Index, Workspace};
 use annox_core::text::Text;
 use lsp_types::{SymbolKind, Url};
 use serde_json::{json, Value};
 
 use crate::position::LineIndex;
-use crate::Server;
+use crate::{parse, workspace_file, Failure, Server};
 
 pub(crate) struct Entry {
+    id: String,
     name: String,
     search: String,
     target: Anchor,
@@ -38,7 +38,7 @@ fn entry(state: Value) -> Option<Entry> {
     let name = format!("{kind} · {author} · {text}").split_whitespace().collect::<Vec<_>>().join(" ");
     let replacement = state["edit"]["replacement"].as_str().unwrap_or_default();
     let search = format!("{name}\n{quote}\n{replacement}").to_lowercase();
-    Some(Entry { name, search, target })
+    Some(Entry { id: state["id"].as_str()?.to_owned(), name, search, target })
 }
 
 fn catalog(index: &Index) -> Catalog {
@@ -54,10 +54,19 @@ fn catalog(index: &Index) -> Catalog {
 }
 
 impl Server<'_> {
-    pub(crate) fn symbols(&self, query: &str) -> Vec<Value> {
+    pub(crate) fn symbols(&self, params: Value) -> Result<Value, Failure> {
+        // Only threads in the source document's annox workspace can be linked.
+        // Ordinary symbol searches still span every known workspace.
+        let mut workspaces = self.workspaces();
+        if let Some(doc) = params.get("annoxDocument") {
+            let doc = parse::<lsp_types::TextDocumentIdentifier>(doc.clone())?;
+            let source = doc.uri.to_file_path().ok().and_then(|path| Workspace::find(&path));
+            workspaces.retain(|ws| source.as_ref().is_some_and(|s| ws.root == s.root));
+        }
+        let query = parse::<lsp_types::WorkspaceSymbolParams>(params)?.query;
         let mut symbols = Vec::new();
         let query = query.trim().to_lowercase();
-        for ws in self.workspaces() {
+        for ws in workspaces {
             let Ok(root) = ws.root.canonicalize() else { continue };
             let index = self.index(&ws);
             let mut cache = self.cache.borrow_mut();
@@ -68,15 +77,7 @@ impl Server<'_> {
                 if hits.peek().is_none() {
                     continue;
                 }
-                // Document events can come from other authors. Reject absolute
-                // paths, traversal and symlinks leading outside this workspace.
-                if !Path::new(path).components().all(|c| matches!(c, Component::Normal(_))) {
-                    continue;
-                }
-                let file = ws.root.join(path);
-                if !file.canonicalize().is_ok_and(|p| p.starts_with(&root)) || !file.is_file() {
-                    continue;
-                }
+                let Some(file) = workspace_file(&ws, &root, path) else { continue };
                 let Ok(uri) = Url::from_file_path(&file) else { continue };
                 let disk;
                 let text = match self.open.get(&uri) {
@@ -92,11 +93,13 @@ impl Server<'_> {
                     let Some((start, end)) = anchor::resolve(text, &hit.target).range else { continue };
                     symbols.push(json!({
                         "name": hit.name, "kind": SymbolKind::STRING, "containerName": path,
-                        "location": { "uri": uri, "range": lines.range(start, end) }
+                        "location": { "uri": uri, "range": lines.range(start, end) },
+                        // Lets annox-aware clients offer the threads as link targets.
+                        "data": { "annotation": hit.id }
                     }));
                 }
             }
         }
-        symbols
+        Ok(Value::Array(symbols))
     }
 }

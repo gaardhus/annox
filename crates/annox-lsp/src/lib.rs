@@ -498,7 +498,7 @@ impl Server<'_> {
                 self.reply(id, result);
             }
             lsp_types::request::WorkspaceSymbolRequest::METHOD => {
-                let result = parse::<lsp_types::WorkspaceSymbolParams>(params).map(|p| json!(self.symbols(&p.query)));
+                let result = self.symbols(params);
                 self.reply(id, result);
             }
             HoverRequest::METHOD => {
