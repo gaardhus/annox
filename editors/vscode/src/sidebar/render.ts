@@ -33,6 +33,7 @@ const LABELS: Record<Action, string> = {
   unapprove: "Withdraw approval",
   conflicts: "Resolve conflicts",
   history: "History",
+  related: "Linked threads",
 };
 
 export function escapeHtml(s: string): string {

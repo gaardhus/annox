@@ -29,12 +29,15 @@ import {
 import type { Suggesting } from "./suggesting.ts";
 import type {
   AcceptResult,
+  AnnotationSymbol,
   AnnotationView,
   AnnotationsResult,
   CommitResult,
   ConflictEntry,
   HistoryEvent,
   Range,
+  RelatedResult,
+  TagsResult,
   UnreadResult,
 } from "./types.ts";
 
@@ -60,6 +63,15 @@ export interface Options {
   message?: string;
   /** For react: the emoji, which skips the prompt. */
   reaction?: string;
+  /** For tag: the tag, which skips the prompt. */
+  tag?: string;
+  /** For declaring a tag on the way: its description, which skips the prompt. */
+  description?: string;
+  /** For link: the other thread, which skips the prompt. */
+  target?: string;
+  /** For tag and link: remove the tag or link (true) or add it (false),
+   * instead of toggling it. */
+  removed?: boolean;
 }
 
 type Arg = vscode.CommentThread | AnnoxComment | vscode.CommentReply | Options | undefined;
@@ -75,6 +87,9 @@ function isThread(arg: Arg): arg is vscode.CommentThread {
 function options(arg: Arg): Options {
   return arg && !isReply(arg) && !isThread(arg) && !(arg instanceof AnnoxComment) ? arg : {};
 }
+
+/** The server's error for a tag the workspace hasn't declared (§6.6.4). */
+const UNDECLARED_TAG = 1010;
 
 const info = (message: string) => void vscode.window.showInformationMessage(`annox: ${message}`);
 const warn = (message: string) => void vscode.window.showWarningMessage(`annox: ${message}`);
@@ -125,6 +140,9 @@ export class Actions {
       "annox.approve": (arg) => this.approve(arg, false),
       "annox.unapprove": (arg) => this.approve(arg, true),
       "annox.react": (arg) => this.react(arg),
+      "annox.tag": (arg) => this.tag(arg),
+      "annox.link": (arg) => this.link(arg),
+      "annox.related": (arg) => this.related(arg),
       "annox.publish": (arg) => this.publish(arg),
       "annox.publishAll": (arg) => this.publish({ ...options(arg), all: true }),
       "annox.showThread": (arg) => this.showThread(arg),
@@ -598,6 +616,175 @@ export class Actions {
     }
     if (!reaction) return;
     await this.annox.request("annox/react", { annotation: t.view.id, reaction, removed: own.includes(reaction) });
+  }
+
+  // Tags and links ----------------------------------------------------------
+
+  /** Adds a tag to the thread or the one under the cursor, or removes one it
+   * has, picked from the workspace's declared tags unless `tag` is given.
+   * "Declare a new tag…" declares one first (§5.3.1). */
+  private async tag(arg: Arg): Promise<void> {
+    const t = await this.target(arg, () => true, "thread");
+    if (!t) return;
+    const opts = options(arg);
+    const have = t.view.tags ?? [];
+    let tag = opts.tag?.trim().replace(/^#/, "");
+    if (!tag) {
+      const tags = await this.annox.request<TagsResult>("annox/tags", { textDocument: this.textDocument(t.uri) });
+      if (!tags) return;
+      const names = [...new Set([...have, ...Object.keys(tags.declared)])].sort();
+      const choice = await vscode.window.showQuickPick(
+        [
+          ...names.map((name) => ({
+            label: `#${name}`,
+            description: have.includes(name) ? "on this thread; pick to remove" : undefined,
+            detail: tags.declared[name]?.description,
+            name,
+          })),
+          { label: "$(add) Declare a new tag…", name: undefined },
+        ],
+        { placeHolder: `Tag ${describe(t.view)}`, matchOnDetail: true },
+      );
+      if (!choice) return;
+      tag = choice.name ?? (await this.declareTag(t.uri, undefined, opts.description));
+      if (!tag) return;
+    }
+    await this.sendTag(t.uri, t.view.id, tag, opts.removed ?? have.includes(tag), opts);
+  }
+
+  /** Sends `annox/tag`. A tag the workspace hasn't declared is refused, so
+   * offer to declare it and try again (§6.6.4). */
+  private async sendTag(uri: vscode.Uri, id: string, tag: string, removed: boolean, opts: Options): Promise<void> {
+    const client = this.annox.client;
+    if (!client) {
+      warn("the annox server is not running");
+      return;
+    }
+    try {
+      await client.sendRequest("annox/tag", { annotation: id, tag, removed });
+    } catch (e) {
+      if ((e as { code?: number }).code !== UNDECLARED_TAG) {
+        void vscode.window.showErrorMessage(`annox: tag failed: ${e instanceof Error ? e.message : String(e)}`);
+        return;
+      }
+      const detail = "Declared tags are listed in .annox/annox.json and shared with everyone working on the files.";
+      if (!opts.confirmed && !(await confirm(`#${tag} isn't declared in this workspace.`, "Declare", detail))) return;
+      if (await this.declareTag(uri, tag, opts.description)) await this.sendTag(uri, id, tag, removed, opts);
+    }
+  }
+
+  /** Declares a tag in the workspace of `uri` (§5.3.1), asking for its name
+   * unless given and for an optional description. Returns the tag, or
+   * nothing if cancelled or refused. */
+  private async declareTag(uri: vscode.Uri, name?: string, description?: string): Promise<string | undefined> {
+    const tag = (
+      name ??
+      (await vscode.window.showInputBox({
+        prompt: "New tag",
+        placeHolder: "e.g. question",
+        validateInput: (v) => (/^#?[^\s,]*$/.test(v.trim()) ? undefined : "A tag has no spaces or commas"),
+      }))
+    )
+      ?.trim()
+      .replace(/^#/, "");
+    if (!tag) return undefined;
+    const text = description ?? (await vscode.window.showInputBox({ prompt: `Describe #${tag} (optional)` }));
+    if (text === undefined) return undefined;
+    const params = { textDocument: this.textDocument(uri), tag, description: text.trim() || undefined };
+    return (await this.annox.request("annox/declareTag", params)) ? tag : undefined;
+  }
+
+  /** Where a thread of `annox/related` or a workspace symbol is, as
+   * `path:line`. */
+  private where(uri: string, range?: Range): string {
+    const path = vscode.workspace.asRelativePath(vscode.Uri.parse(uri));
+    return range ? `${path}:${range.start.line + 1}` : path;
+  }
+
+  /** Links the thread or the one under the cursor to another thread, picked
+   * from the open threads of the whole workspace unless `target` is given,
+   * or unlinks one already linked to it (§2.5.8). */
+  private async link(arg: Arg): Promise<void> {
+    const t = await this.target(arg, () => true, "thread");
+    if (!t) return;
+    const opts = options(arg);
+    // linkedFrom omits deleted sources, which can still be unlinked.
+    let target = opts.target;
+    const [related, symbols] = await Promise.all([
+      this.annox.request<RelatedResult>("annox/related", { annotation: t.view.id }),
+      target ? undefined : this.annox.request<AnnotationSymbol[]>("workspace/symbol", {
+        query: "",
+        annoxDocument: this.textDocument(t.uri),
+      }),
+    ]);
+    if (!related) return;
+    const linked = new Set(related.annotations.map((r) => r.id));
+    if (!target) {
+      const items = [
+        ...related.annotations.map((r) => ({
+          label: r.annotation ? describe(r.annotation) : r.id,
+          description: "linked; pick to unlink",
+          detail: r.annotation && r.textDocument ? this.where(r.textDocument.uri, rangeOf(r.annotation)) : undefined,
+          id: r.id,
+        })),
+        ...(symbols ?? []).flatMap((s) => {
+          const id = s.data?.annotation;
+          if (!id || id === t.view.id || linked.has(id)) return [];
+          return [{ label: s.name, description: undefined, detail: this.where(s.location.uri, s.location.range), id }];
+        }),
+      ];
+      if (items.length === 0) {
+        info("no other open threads to link to");
+        return;
+      }
+      const choice = await vscode.window.showQuickPick(items, {
+        placeHolder: `Link ${describe(t.view)} to…`,
+        matchOnDescription: true,
+        matchOnDetail: true,
+      });
+      if (!choice) return;
+      target = choice.id;
+    }
+    const removed = opts.removed ?? linked.has(target);
+    await this.annox.request("annox/link", { annotation: t.view.id, target, removed });
+  }
+
+  /** Lists the threads linked to the thread or the one under the cursor, in
+   * any file, and goes to the one picked (§2.5.8). */
+  private async related(arg: Arg): Promise<void> {
+    const t = await this.target(arg, () => true, "thread");
+    if (!t) return;
+    const result = await this.annox.request<RelatedResult>("annox/related", { annotation: t.view.id });
+    if (!result) return;
+    if (result.annotations.length === 0) {
+      info("no linked threads");
+      return;
+    }
+    const items = result.annotations.map((r) => {
+      const a = r.annotation;
+      if (!a || !r.textDocument) return { label: r.id, description: "unavailable", r };
+      const state = a.deleted ? " · deleted" : a.status !== "open" ? ` · ${a.status}` : "";
+      return {
+        label: describe(a),
+        description: `${authorName(a)}${state}`,
+        detail: this.where(r.textDocument.uri, rangeOf(a)),
+        r,
+      };
+    });
+    const choice = await vscode.window.showQuickPick(items, {
+      placeHolder: `Threads linked to ${describe(t.view)}`,
+      matchOnDescription: true,
+      matchOnDetail: true,
+    });
+    if (!choice) return;
+    const { annotation, textDocument } = choice.r;
+    if (!annotation || !textDocument) {
+      warn("that thread isn't in this workspace's files");
+      return;
+    }
+    this.seen(annotation);
+    await this.revealAnnotation(vscode.Uri.parse(textDocument.uri), annotation);
+    if (annotation.deleted) info("that thread is deleted; “annox: Restore Deleted Annotation” brings it back");
   }
 
   private async reopen(arg: Arg): Promise<void> {

@@ -163,6 +163,24 @@
         "icon": "$(reactions)"
       },
       {
+        "command": "annox.tag",
+        "title": "Tag Thread…",
+        "category": "annox",
+        "icon": "$(tag)"
+      },
+      {
+        "command": "annox.link",
+        "title": "Link to Thread…",
+        "category": "annox",
+        "icon": "$(link)"
+      },
+      {
+        "command": "annox.related",
+        "title": "Show Linked Threads",
+        "category": "annox",
+        "icon": "$(references)"
+      },
+      {
         "command": "annox.publish",
         "title": "Publish Draft",
         "category": "annox",
@@ -477,6 +495,18 @@
           "when": "annox.inWorkspace"
         },
         {
+          "command": "annox.tag",
+          "when": "annox.inWorkspace"
+        },
+        {
+          "command": "annox.link",
+          "when": "annox.inWorkspace"
+        },
+        {
+          "command": "annox.related",
+          "when": "annox.inWorkspace"
+        },
+        {
           "command": "annox.publish",
           "when": "annox.inWorkspace"
         },
@@ -596,6 +626,21 @@
           "when": "commentController == annox && commentThread =~ /^annox /"
         },
         {
+          "command": "annox.tag",
+          "when": "commentController == annox && commentThread =~ /^annox / && commentThread !~ /\\bclosed\\b/",
+          "group": "inline@9"
+        },
+        {
+          "command": "annox.link",
+          "when": "commentController == annox && commentThread =~ /^annox / && commentThread !~ /\\bclosed\\b/",
+          "group": "inline@9"
+        },
+        {
+          "command": "annox.related",
+          "when": "commentController == annox && commentThread =~ /\\blinked\\b/",
+          "group": "inline@9"
+        },
+        {
           "command": "annox.markRead",
           "group": "inline@0",
           "when": "commentController == annox && commentThread =~ /\\bunread\\b/"
@@ -704,6 +749,18 @@
         {
           "command": "annox.react",
           "group": "2_thread@6"
+        },
+        {
+          "command": "annox.tag",
+          "group": "2_thread@7"
+        },
+        {
+          "command": "annox.link",
+          "group": "2_thread@8"
+        },
+        {
+          "command": "annox.related",
+          "group": "2_thread@9"
         },
         {
           "command": "annox.list",

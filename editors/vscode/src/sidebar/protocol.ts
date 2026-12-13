@@ -18,7 +18,8 @@ export type Action =
   | "approve"
   | "unapprove"
   | "conflicts"
-  | "history";
+  | "history"
+  | "related";
 
 /** A stretch of a suggestion's word diff: kept, deleted or inserted. */
 export interface Segment {

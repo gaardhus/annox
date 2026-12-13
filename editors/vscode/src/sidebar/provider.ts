@@ -42,6 +42,7 @@ const COMMANDS: Record<Action, string> = {
   unapprove: "annox.unapprove",
   conflicts: "annox.resolveConflicts",
   history: "annox.history",
+  related: "annox.related",
 };
 
 const FILE_COMMANDS: Record<Command, string> = {
@@ -57,9 +58,10 @@ function group(a: AnnotationView): Group {
 }
 
 function actions(a: AnnotationView, store: Store): Action[] {
+  const related: Action[] = a.links?.length || a.linkedFrom?.length ? ["related"] : [];
   if (a.status !== "open") {
-    if (a.status !== "accepted") return ["reopen", "history"];
-    return store.isReverted(a.id) ? ["history"] : ["revert", "history"];
+    if (a.status !== "accepted") return ["reopen", "history", ...related];
+    return [...(store.isReverted(a.id) ? [] : ["revert" as const]), "history", ...related];
   }
   const out: Action[] = [];
   if (isConflicted(a)) out.push("conflicts");
@@ -70,7 +72,7 @@ function actions(a: AnnotationView, store: Store): Action[] {
   } else {
     out.push("resolve");
   }
-  out.push("reply");
+  out.push("reply", ...related);
   return out;
 }
 

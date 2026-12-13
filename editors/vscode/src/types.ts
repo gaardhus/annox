@@ -125,3 +125,23 @@ export interface CommitResult {
   documents: Record<string, { comments: number; suggestions: number; replies: number; updates: number }>;
   message: string | null;
 }
+
+/** The result of `annox/tags` and `annox/declareTag` (§5.3.1). */
+export interface TagsResult {
+  declared: Record<string, { description?: string }>;
+  /** How many threads have each tag, declared or not. */
+  used: Record<string, number>;
+}
+
+/** The result of `annox/related`: the threads linked to one (§2.5.8). A
+ * thread that isn't available has only its id. */
+export interface RelatedResult {
+  annotations: { id: string; textDocument?: { uri: string }; annotation?: AnnotationView }[];
+}
+
+/** A workspace symbol (§6.5.5), which names its annotation in `data`. */
+export interface AnnotationSymbol {
+  name: string;
+  location: { uri: string; range: Range };
+  data?: { annotation?: string };
+}

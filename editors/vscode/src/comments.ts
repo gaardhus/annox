@@ -124,6 +124,7 @@ function flags(a: AnnotationView, reverted: boolean): string {
   if (isConflicted(a)) f.push("conflicted");
   if (isUnread(a)) f.push("unread");
   if (a.status === "open" && approvedByMe(a)) f.push("approved");
+  if (a.links?.length || a.linkedFrom?.length) f.push("linked");
   // A closed annotation is expected to lose its text, e.g. once a suggestion
   // is accepted, so only open ones count as orphaned.
   if (a.status === "open" && isOrphaned(a)) f.push("orphaned");

@@ -671,6 +671,71 @@ export async function run(): Promise<void> {
     assert.ok(api.sidebar.state().cards.find((x) => x.id === h.id)?.notes.includes("#proof"));
   });
 
+  step("tagging, linking and going to a linked thread from the editor", async () => {
+    await focus();
+    const a = await exec("annox.comment", { range: range(3, "open problems"), body: "Name the open problems." });
+    const b = await exec("annox.highlight", { range: range(1, "bound") });
+    await wait("both pushed", () => get(a.id) && get(b.id));
+    const ui = vscode.window as unknown as Record<string, unknown>;
+    const saved = { pick: ui.showQuickPick, input: ui.showInputBox };
+    let offered: string[] = [];
+    type Item = vscode.QuickPickItem & { id?: string };
+    const picking = (keep: (i: Item) => boolean) => {
+      ui.showQuickPick = async (items: Item[]) => {
+        offered = items.map((i) => `${i.label} ${i.detail ?? ""} ${i.id ?? ""}`);
+        return items.find(keep);
+      };
+    };
+    const typing = (answers: string[]) => {
+      ui.showInputBox = async () => answers.shift();
+    };
+    try {
+      // A new tag, declared from the menu.
+      picking((i) => i.label.includes("Declare a new tag"));
+      typing(["open-problem", "A question the paper leaves open"]);
+      await exec("annox.tag", { annotation: a.id });
+      await wait("tagged", () => get(a.id)?.tags?.includes("open-problem"));
+      assert.match(fs.readFileSync(path.join(root, ".annox/annox.json"), "utf8"), /A question the paper leaves open/);
+      // Picking a tag the thread has removes it.
+      picking((i) => i.label === "#open-problem");
+      await exec("annox.tag", { annotation: a.id });
+      await wait("untagged", () => get(a.id)?.tags?.length === 0);
+      // An undeclared tag given as an argument is declared after confirming.
+      await exec("annox.tag", { annotation: a.id, tag: "#todo", confirmed: true, description: "" });
+      await wait("tagged todo", () => get(a.id)?.tags?.includes("todo"));
+
+      // Linking offers the other threads of the workspace, not itself.
+      picking((i) => i.id === b.id && i.detail === "paper.tex:2");
+      await exec("annox.link", { annotation: a.id });
+      assert.ok(!offered.some((o) => o.includes(a.id)), `itself offered: ${offered.join(" | ")}`);
+      await wait("linked", () => get(a.id)?.links?.includes(b.id) && get(b.id)?.linkedFrom?.includes(a.id));
+      await wait("linked flag", () => api.threads.threadOf(b.id)?.contextValue?.includes("linked"));
+
+      // Going to a linked thread from the other side.
+      editor.selection = new vscode.Selection(0, 0, 0, 0);
+      picking((i) => i.label.includes("Name the open problems."));
+      await exec("annox.related", { annotation: b.id });
+      assert.equal(vscode.window.activeTextEditor?.selection.active.line, 3);
+
+      // Picking a linked thread unlinks it.
+      picking((i) => i.label.includes("Name the open problems."));
+      await exec("annox.link", { annotation: b.id });
+      await wait("unlinked", () => get(a.id)?.links?.length === 0 && get(b.id)?.linkedFrom?.length === 0);
+
+      // Deleted incoming links disappear from linkedFrom but remain removable.
+      await api.annox.request("annox/link", { annotation: a.id, target: b.id });
+      await api.annox.request("annox/delete", { annotation: a.id });
+      await wait("hidden backlink", () => !get(b.id)?.linkedFrom?.includes(a.id));
+      picking((i) => i.id === a.id);
+      await exec("annox.link", { annotation: b.id });
+      assert.ok(offered.some((o) => o.includes(a.id)));
+      assert.deepEqual(await api.annox.request("annox/related", { annotation: b.id }), { annotations: [] });
+    } finally {
+      ui.showQuickPick = saved.pick;
+      ui.showInputBox = saved.input;
+    }
+  });
+
   step("initializing a workspace", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "annox-init-"));
     await exec("annox.init", { root: dir, confirm: false });
