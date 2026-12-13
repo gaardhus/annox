@@ -12,11 +12,75 @@ local M = {}
 --- Quickfix list ids made by `M.list`, by buffer, so they can follow edits.
 local lists = {}
 
+--- Filters of the lists made by `M.list`, by buffer, so a refresh keeps them.
+local filters = {}
+
+local function is_when(s)
+  return s:match("^%d%d%d%d%-%d%d%-%d%d$") ~= nil or s:match("^%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%dZ$") ~= nil
+end
+
+--- Parses `key=value` words into a filter: `tag` (repeatable or
+--- comma-separated, all required), `author` (id or name, any of), `since`
+--- and `until` (UTC date or timestamp). Returns nil and a message if invalid.
+function M.parse_filter(words)
+  local f = { tags = {}, authors = {} }
+  for _, word in ipairs(words) do
+    local key, value = word:match("^(%w+)=(.+)$")
+    if key == "tag" then
+      vim.list_extend(f.tags, vim.split(value, ",", { trimempty = true }))
+    elseif key == "author" then
+      table.insert(f.authors, value)
+    elseif key == "since" or key == "until" then
+      if not is_when(value) then
+        return nil, string.format("%s isn't a UTC date (2026-09-28) or timestamp (2026-09-28T14:33:00Z)", value)
+      end
+      f[key] = value
+    else
+      return nil, "unknown filter " .. word .. " (use tag=, author=, since= or until=)"
+    end
+  end
+  if #f.tags == 0 and #f.authors == 0 and not f.since and not f["until"] then
+    return nil
+  end
+  return f
+end
+
+local function matches(f, a)
+  local by = a.author or {}
+  local created = a.created or ""
+  for _, tag in ipairs(f.tags) do
+    if not vim.tbl_contains(a.tags or {}, tag) then
+      return false
+    end
+  end
+  if #f.authors > 0 then
+    local ok = false
+    for _, who in ipairs(f.authors) do
+      ok = ok or who == by.id or who == by.name
+    end
+    if not ok then
+      return false
+    end
+  end
+  if f.since and created < f.since then
+    return false
+  end
+  -- A date covers its whole day.
+  if f["until"] and created:sub(1, #f["until"]) > f["until"] then
+    return false
+  end
+  return true
+end
+
 --- The buffer's annotations as quickfix items, in document order.
 local function list_items(bufnr)
   local client = client_for(bufnr)
   local items = {}
+  local filter = filters[bufnr]
   for _, a in ipairs((store.state[bufnr] or {}).annotations or {}) do
+    if filter and not matches(filter, a) then
+      goto continue
+    end
     local r = a.resolution and a.resolution.range
     local s = a.resolution and a.resolution.suggested
     local at = r or (s and s.range)
@@ -28,6 +92,7 @@ local function list_items(bufnr)
       placed = at ~= nil,
       user_data = a.id,
     })
+    ::continue::
   end
   -- Document order, with orphans that have nowhere to point last.
   table.sort(items, function(x, y)
@@ -73,11 +138,34 @@ end
 
 --- Puts the buffer's annotations in the quickfix list, which then follows
 --- them as they are accepted, resolved, or moved.
-function M.list()
+---
+--- With `opts.filter` (see `parse_filter`), only the annotations that match.
+function M.list(opts)
   local bufnr = vim.api.nvim_get_current_buf()
-  vim.fn.setqflist({}, " ", { title = "annox", items = list_items(bufnr) })
+  local filter = opts and opts.filter
+  filters[bufnr] = filter
+  local items = list_items(bufnr)
+  if filter and #items == 0 then
+    return vim.notify("annox: no annotations match", vim.log.levels.INFO)
+  end
+  vim.fn.setqflist({}, " ", { title = filter and "annox: filtered" or "annox", items = items })
   lists[bufnr] = vim.fn.getqflist({ id = 0 }).id
   vim.cmd.copen()
+end
+
+--- Asks for a filter, e.g. `tag=proof author=Ada since=2026-09-01`, and lists
+--- the matching annotations.
+function M.filter()
+  vim.ui.input({ prompt = "Filter (tag= author= since= until=): " }, function(input)
+    if not input or vim.trim(input) == "" then
+      return
+    end
+    local filter, err = M.parse_filter(vim.split(vim.trim(input), "%s+"))
+    if err then
+      return vim.notify("annox: " .. err, vim.log.levels.ERROR)
+    end
+    M.list({ filter = filter })
+  end)
 end
 
 --- Puts every thread with changes you haven't read (§5.13) in the quickfix

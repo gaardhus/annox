@@ -83,6 +83,7 @@ M.reject = actions.reject
 M.resolve = actions.resolve
 M.list = qflist.list
 M.unread = qflist.unread
+M.filter = qflist.filter
 M.read = actions.read
 M.orphans = orphans.orphans
 M.edit = edit.edit
@@ -368,8 +369,15 @@ local subcommands = {
   orphans = function(o)
     M.orphans({ visual = o.range > 0 })
   end,
-  list = function()
-    M.list()
+  list = function(o)
+    local filter, err = qflist.parse_filter(vim.list_slice(o.fargs, 2))
+    if err then
+      return vim.notify("annox: " .. err, vim.log.levels.ERROR)
+    end
+    M.list({ filter = filter })
+  end,
+  filter = function()
+    M.filter()
   end,
   unread = function()
     M.unread()
