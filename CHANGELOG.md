@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0](https://github.com/gaardhus/annox/compare/v0.18.1...v0.19.0) - 2026-12-13
+
+### Breaking changes
+
+- *(lsp)* Reserve annox.lsp.* for server commands: Replace annox.* with annox.lsp.* in hardcoded LSP
+command IDs. Editor commands and annox/ requests are unchanged.
+
+### Added
+
+- Point out suggestions that bundle separate changes
+- Let OpenCode 2 answer live annox threads
+- Print the changes a suggestion splits into at up to 100 characters
+- Add live replies for Codex, Copilot, Antigravity and ACP agents
+- Show labels, reply counts and stale text in review hovers
+- Approve suggestions through LSP code actions
+- Highlight selections through LSP code actions
+- Show annotation counts as LSP inlay hints
+- Find open annotations through workspace symbols
+- Support compact language server diagnostics
+- Add a Zed extension and local installation recipe
+- Add Zed tasks for writing and committing annotations
+- Add editor and agent dropdowns and a Zed guide to the site
+- Highlight active sections in nested documentation outlines
+- *(spec)* Prepare draft 0.2 and automate snapshot tags
+
+### Fixed
+
+- *(vscode)* Report server startup errors without blocking activation
+
+### Documentation
+
+- Give ACP its own setup guide and homepage link
+- Change example agent from @gemini to @claude
+- Add a repository guide for coding agents
+
+### Changed
+
+- Share the site header across all pages
+
 ## [0.18.1](https://github.com/gaardhus/annox/compare/v0.18.0...v0.18.1) - 2026-12-12
 
 ### Documentation
