@@ -183,7 +183,7 @@ annox commit --dry-run                             # what `annox commit` would c
 
 Tags are declared in `.annox/annox.json`, so everyone tags with the same words: `annox tag` refuses a tag that isn't declared, and `annox tags` lists the declared ones and how many threads have each. A link has no direction. Both threads list it as `linked`, so `annox link A B --remove` unlinks them from either side.
 
-A link between a draft and a shared thread stays on the draft. To link a new shared thread to a draft, create the thread first and then use `annox link`. If a draft's history names another draft, publish the other draft first or publish both together. Removing a link leaves the earlier event in the history.
+A link between a draft and a shared thread stays on the draft. To link a new shared thread to a draft, create the thread first and then use `annox link`. If a draft's history names another draft, publish the other draft first or publish both together. Removing a link leaves the earlier event in the history. Neovim and VS Code list any additional drafts, including those in closed files, and ask before publishing them together.
 
 `annox list --unread` lists the threads others changed since you last read them, and every entry says whether it's `unread`. `annox read` marks threads read, and writing to a thread does too. What each author id has read is kept in the git-ignored `.annox/local/read.json`, so an agent with its own id (below) has its own unread list, and its reading doesn't mark anything read for you. `list --as ID` reads as another id.
 

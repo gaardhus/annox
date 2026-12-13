@@ -266,6 +266,43 @@ export async function run(): Promise<void> {
     await wait("published", () => get(d.id) && !get(d.id)?.local);
   });
 
+  step("publishing linked drafts requires explicit confirmation across files", async () => {
+    const file = path.join(root, "notes.tex");
+    fs.writeFileSync(file, "Private notes");
+    const extra = await api.annox.request<AnnotationView>("annox/create", {
+      textDocument: { uri: vscode.Uri.file(file).toString() },
+      kind: "comment",
+      range: range(3, "We"),
+      body: "Check assumptions",
+      local: true,
+    });
+    assert.ok(extra);
+    const draft = await exec("annox.draft", { range: range(3, "We"), body: "Check bounds" });
+    await api.annox.request("annox/link", { annotation: draft.id, target: extra.id });
+    await wait("linked draft", () => get(draft.id)?.links?.includes(extra.id));
+    const ui = vscode.window as unknown as Record<string, unknown>;
+    const saved = ui.showWarningMessage;
+    let dialogs = 0;
+    try {
+      ui.showWarningMessage = async (_message: string, opts: vscode.MessageOptions, action: string) => {
+        assert.ok(opts.modal);
+        assert.match(opts.detail ?? "", /notes.tex.*Check assumptions/);
+        assert.equal(action, "Publish Together");
+        return ++dialogs === 1 ? undefined : action;
+      };
+      await exec("annox.publish", { annotation: draft.id });
+      assert.equal(dialogs, 1);
+      const local = walk(path.join(root, ".annox/local"));
+      for (const id of [draft.id, extra.id]) assert.ok(local.some((p) => p.endsWith(id + ".json")));
+      await exec("annox.publishAll", {});
+      await wait("published together", () => get(draft.id)?.local === false);
+      assert.equal(dialogs, 2);
+      assert.ok(walk(path.join(root, ".annox/docs")).some((p) => p.endsWith(extra.id + ".json")));
+    } finally {
+      ui.showWarningMessage = saved;
+    }
+  });
+
   step("a highlight is a comment with no body", async () => {
     const h = await exec("annox.highlight", { range: range(0, "Results") });
     assert.ok(h, "highlight created");

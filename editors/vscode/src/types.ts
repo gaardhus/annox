@@ -145,3 +145,6 @@ export interface AnnotationSymbol {
   location: { uri: string; range: Range };
   data?: { annotation?: string };
 }
+
+/** Published views, or additional drafts that need explicit consent (§5.11). */
+export type PublishResult = AnnotationView[] | { required: { path: string; annotation: AnnotationView }[] };

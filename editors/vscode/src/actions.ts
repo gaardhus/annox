@@ -35,6 +35,7 @@ import type {
   CommitResult,
   ConflictEntry,
   HistoryEvent,
+  PublishResult,
   Range,
   RelatedResult,
   TagsResult,
@@ -862,6 +863,34 @@ export class Actions {
     await this.annox.request("annox/revert", { annotation: t.view.id, accept });
   }
 
+  private async publishDrafts(uri: vscode.Uri, annotations: string[]): Promise<void> {
+    const textDocument = this.textDocument(uri);
+    const result = await this.annox.request<PublishResult>("annox/publish", {
+      textDocument,
+      annotations,
+      returnRequired: true,
+    });
+    if (!result || Array.isArray(result)) return;
+    // The server moved nothing. Retry only with the exact drafts shown here.
+    const extra = result.required.map(({ path, annotation: a }) => {
+      const line = a.resolution?.range?.start.line;
+      const where = line === undefined ? path : `${path}:${line + 1}`;
+      return `${where}${a.deleted ? " (deleted)" : ""}  ${describe(a)}`.replace(/[\r\n\t]/g, " ");
+    });
+    const detail = [
+      "Link history, including removed links, refers to these additional drafts:",
+      "",
+      ...extra,
+      "",
+      "Publishing together also shares their replies.",
+    ].join("\n");
+    if (!(await confirm("Publish the selected drafts and these additional drafts?", "Publish Together", detail))) return;
+    await this.annox.request("annox/publish", {
+      textDocument,
+      annotations: [...annotations, ...result.required.map((d) => d.annotation.id)],
+    });
+  }
+
   /** Publishes local drafts (§5.11): the one of the thread or under the
    * cursor, or with `all` every draft in the document. */
   private async publish(arg: Arg): Promise<void> {
@@ -877,11 +906,11 @@ export class Actions {
         info("no drafts to publish");
         return;
       }
-      await this.annox.request("annox/publish", { annotations: ids });
+      await this.publishDrafts(editor.document.uri, ids);
       return;
     }
     const t = await this.target(arg, (a) => !!a.local, "draft");
-    if (t) await this.annox.request("annox/publish", { annotations: [t.view.id] });
+    if (t) await this.publishDrafts(t.uri, [t.view.id]);
   }
 
   /** Commits the workspace's annotation files to git (`annox/commit`), after

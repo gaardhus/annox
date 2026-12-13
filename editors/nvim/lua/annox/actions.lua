@@ -492,6 +492,36 @@ end
 M.reject = bulk_status_action("suggestion", "rejected", "Reject")
 M.resolve = bulk_status_action("comment", "resolved", "Resolve")
 
+-- Only a positive answer authorizes sharing drafts outside the selection.
+-- Use a multiline dialog so every file and summary is visible together.
+local function publish(bufnr, ids)
+  local doc = { uri = vim.uri_from_bufnr(bufnr) }
+  local params = { textDocument = doc, annotations = ids, returnRequired = true }
+  request(bufnr, "annox/publish", params, function(result)
+    if not result.required then
+      return
+    end
+    local lines = {
+      "Link history, including removed links, refers to these additional drafts:",
+      "",
+    }
+    for _, draft in ipairs(result.required) do
+      local a = draft.annotation
+      local range = a.resolution and a.resolution.range
+      local line = range and (":" .. (range.start.line + 1)) or ""
+      local label = a.deleted and " (deleted)" or ""
+      local summary = vim.fn.strcharpart(describe(a), 0, 100)
+      table.insert(lines, ((draft.path .. line .. label .. "  " .. summary):gsub("%c", " ")))
+      table.insert(ids, a.id)
+    end
+    table.insert(lines, "")
+    table.insert(lines, "Publish the selected drafts and these drafts together, including their replies?")
+    if vim.fn.confirm(table.concat(lines, "\n"), "&Publish together\n&Cancel", 2) == 1 then
+      request(bufnr, "annox/publish", { textDocument = doc, annotations = ids })
+    end
+  end)
+end
+
 --- Publishes local drafts (§5.11): the one under the cursor, or all of the
 --- buffer's drafts with `opts.all`. opts: { annotation?, all? }
 function M.publish(opts)
@@ -507,10 +537,10 @@ function M.publish(opts)
     if #ids == 0 then
       return vim.notify("annox: no drafts to publish", vim.log.levels.INFO)
     end
-    return request(bufnr, "annox/publish", { annotations = ids })
+    return publish(bufnr, ids)
   end
   with_annotation(opts, is_local, function(id)
-    request(bufnr, "annox/publish", { annotations = { id } })
+    publish(bufnr, { id })
   end)
 end
 

@@ -278,21 +278,65 @@ impl Server<'_> {
         self.view_of(&uri, &event.id)
     }
 
+    /// Look up a draft in the requesting workspace, including closed files.
+    /// Never follow a path from another author's history outside that workspace.
+    fn publication_location(&self, source: &Analysis, id: &str) -> Result<(Url, std::rc::Rc<Analysis>), Failure> {
+        let unknown = || (UNKNOWN_ANNOTATION, format!("unknown annotation {id}"));
+        let (_, loc) = source.index.events.get(id).ok_or_else(unknown)?;
+        let doc = source.index.canonical(&loc.document);
+        let path = source.index.documents.get(doc).and_then(|d| d.path.as_deref()).ok_or_else(unknown)?;
+        let uri = Url::from_file_path(source.ws.root.join(path)).map_err(|_| unknown())?;
+        if !self.open.contains_key(&uri) {
+            let root = source.ws.root.canonicalize().map_err(io_failure)?;
+            if crate::workspace_file(&source.ws, &root, path).is_none() {
+                return fail(INVALID_OPERATION, format!("can't publish {id}: file unavailable in this workspace"));
+            }
+        }
+        let a = self.analyze_uri(&uri)?;
+        if a.ws.root != source.ws.root || (a.item(id).is_none() && a.reply(id).is_none()) {
+            return Err(unknown());
+        }
+        Ok((uri, a))
+    }
+
     fn m_publish(&self, params: &Value) -> Result<Value, Failure> {
         let ids: Vec<String> = serde_json::from_value(params["annotations"].clone())
             .map_err(|e| (INVALID_PARAMS, format!("annotations: {e}")))?;
         // Validate linked drafts together, even across documents. Passing
         // them one at a time would make publishing depend on request order.
         self.invalidate();
+        let source = params.get("textDocument").map(|doc| self.analyze_uri(&uri_param(doc, "uri")?)).transpose()?;
         let mut batches = std::collections::BTreeMap::new();
         let mut drafts = Vec::new();
         for id in ids {
-            let (uri, a) = self.locate(&id)?;
+            let (uri, a) = match &source {
+                Some(source) => self.publication_location(source, &id)?,
+                None => self.locate(&id)?,
+            };
             if a.area(&id) == Area::Local {
                 let (_, batch) = batches.entry(a.ws.root.clone()).or_insert_with(|| (a, Vec::new()));
                 batch.push(id.clone());
                 drafts.push((uri, id));
             }
+        }
+        // Check every workspace before moving anything. The client retries
+        // with explicit ids after confirmation, against a fresh index.
+        let mut required = Vec::new();
+        for (a, batch) in batches.values() {
+            for id in ops::publication_dependencies(&a.index, batch) {
+                if params["returnRequired"] != true {
+                    return fail(
+                        INVALID_OPERATION,
+                        format!("include linked draft {id} in this request or publish it first"),
+                    );
+                }
+                let (_, draft) = self.publication_location(a, &id)?;
+                let view = views::view_by_id(&draft, &id, self.encoding).ok_or((UNKNOWN_ANNOTATION, id))?;
+                required.push(json!({ "path": draft.rel, "annotation": view }));
+            }
+        }
+        if !required.is_empty() {
+            return Ok(json!({ "required": required }));
         }
         for (a, batch) in batches.into_values() {
             let moved = ops::publish(&a.ws, &a.index, &batch, &self.author(&a.ws));

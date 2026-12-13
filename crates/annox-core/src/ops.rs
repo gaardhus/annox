@@ -1,6 +1,7 @@
 //! Operations that write events: creating annotations and appending events
 //! to existing ones (§2.4, §5.7.2).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 
 use serde_json::{json, Map, Value};
@@ -195,36 +196,68 @@ fn is_local(index: &Index, id: &str) -> bool {
     index.events.get(id).is_some_and(|(_, loc)| loc.area == Area::Local)
 }
 
+/// All annotations in the proposed batch, and the subset of drafts
+/// requiring explicit consent before any of them may be published.
+fn publication(index: &Index, ids: &[String]) -> (BTreeSet<String>, BTreeSet<String>) {
+    let mut batch: BTreeSet<String> = ids.iter().filter(|id| is_local(index, id)).cloned().collect();
+    let mut links: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut replies: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    // Publishing moves immutable history, including links since removed.
+    // Follow only outgoing references. Incoming links stay on their drafts.
+    for (e, loc) in index.events.values() {
+        if loc.area != Area::Local {
+            continue;
+        }
+        let Some(id) = e.annotation.as_deref() else { continue };
+        if e.kind == "create" {
+            if e.field("kind").and_then(Value::as_str) == Some("reply") && id == e.id {
+                if let Some(parent) = e.field("parent").and_then(Value::as_str) {
+                    replies.entry(parent).or_default().push(id);
+                }
+            }
+            if let Some(targets) = e.field("links").and_then(Value::as_array) {
+                links.entry(id).or_default().extend(targets.iter().filter_map(Value::as_str));
+            }
+        } else if e.kind == "link" {
+            if let Some(target) = e.field("target").and_then(Value::as_str) {
+                links.entry(id).or_default().push(target);
+            }
+        }
+    }
+    let mut pending: Vec<_> = batch.iter().cloned().collect();
+    let mut required = BTreeSet::new();
+    // Walk the full dependency chain once, even when two drafts name each
+    // other. A thread's replies travel with it without a separate prompt.
+    while let Some(id) = pending.pop() {
+        for &reply in replies.get(id.as_str()).into_iter().flatten() {
+            if batch.insert(reply.to_owned()) {
+                pending.push(reply.to_owned());
+            }
+        }
+        for &target in links.get(id.as_str()).into_iter().flatten() {
+            if is_local(index, target) && batch.insert(target.to_owned()) {
+                required.insert(target.to_owned());
+                pending.push(target.to_owned());
+            }
+        }
+    }
+    (batch, required)
+}
+
+/// Additional local drafts whose ids would be exposed by publishing `ids`
+/// (§5.11). Never add them to a publish request without user confirmation.
+pub fn publication_dependencies(index: &Index, ids: &[String]) -> BTreeSet<String> {
+    publication(index, ids).1
+}
+
 /// Publishes local annotations and their local replies (§5.11). Returns the
 /// ids that were moved to the shared area.
 pub fn publish(ws: &Workspace, index: &Index, ids: &[String], author: &Value) -> io::Result<Vec<String>> {
-    let mut set: std::collections::BTreeSet<String> = ids.iter().filter(|id| is_local(index, id)).cloned().collect();
-    for (e, loc) in index.events.values() {
-        let parent = e.field("parent").and_then(Value::as_str);
-        if e.kind == "create" && loc.area == Area::Local && parent.is_some_and(|p| set.contains(p)) {
-            set.insert(e.id.clone());
-        }
-    }
-    // Publishing moves immutable history, including links since removed.
-    // Check the whole batch before moving its first file. Never implicitly
-    // publish a linked draft just to make the link shareable.
-    for (e, loc) in index.events.values() {
-        if loc.area != Area::Local || !e.annotation.as_ref().is_some_and(|id| set.contains(id)) {
-            continue;
-        }
-        let private = |id: &&str| is_local(index, id) && !set.contains(*id);
-        let target = match e.kind.as_str() {
-            "create" => {
-                e.field("links").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).find(private)
-            }
-            "link" => e.field("target").and_then(Value::as_str).filter(private),
-            _ => None,
-        };
-        if let Some(id) = target {
-            return Err(invalid(format!(
-                "link history references local draft {id}; publish that draft first or include it in this request"
-            )));
-        }
+    let (set, required) = publication(index, ids);
+    if let Some(id) = required.first() {
+        return Err(invalid(format!(
+            "link history references local draft {id}; publish that draft first or include it in this request"
+        )));
     }
     // Where each local document's annotations go when published.
     let mut targets: std::collections::BTreeMap<String, String> = Default::default();

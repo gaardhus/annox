@@ -637,3 +637,50 @@ fn related_keeps_an_external_symlink_unavailable() {
     assert_eq!(related["annotations"], json!([{"id":b}]));
     f.client.shutdown();
 }
+
+#[test]
+fn publish_offers_only_required_drafts_and_rechecks_after_confirmation() {
+    let mut f = setup();
+    let file = f.ws.root.join("notes.tex");
+    std::fs::write(&file, DOC).unwrap();
+    let notes = json!({"uri":lsp_types::Url::from_file_path(file).unwrap()});
+    let doc = json!({"uri": f.uri});
+    let c = &mut f.client;
+    let create = |c: &mut Client, document: &Value, body: &str, links: Value| {
+        c.call(
+            "annox/create",
+            json!({"textDocument":document, "kind":"comment","range":range(1,3,10),
+            "local":true, "body":body, "links":links}),
+        )["id"]
+            .clone()
+    };
+    let a = create(c, &doc, "Source", json!([]));
+    let b = create(c, &notes, "Closed file", json!([a]));
+    let d = create(c, &doc, "Intermediate", json!([b]));
+    let reply = c.call("annox/reply", json!({ "parent": d, "body": "Goes with its draft" }))["id"].clone();
+    let unrelated = create(c, &notes, "Incoming only", json!([a]));
+    c.call("annox/link", json!({"annotation":a,"target":d}));
+    c.call("annox/link", json!({"annotation":a,"target":d,"removed":true}));
+    let offer = json!({"textDocument":doc,"annotations":[a],"returnRequired":true});
+    let result = c.call("annox/publish", offer);
+    let required = result["required"].as_array().unwrap();
+    assert_eq!(required.len(), 2);
+    let closed = required.iter().find(|r| r["annotation"]["id"] == b).unwrap();
+    assert_eq!(closed["path"], "notes.tex");
+    assert_eq!(closed["annotation"]["body"], "Closed file");
+    assert!(required.iter().any(|r| r["annotation"]["id"] == d));
+    assert!(Index::read(&f.ws).events.values().all(|(_, loc)| loc.area == annox_core::storage::Area::Local));
+
+    // An additional link while the dialog was open isn't consent to share it.
+    let later = create(c, &notes, "New dependency", json!([]));
+    c.call("annox/link", json!({"annotation":d,"target":later}));
+    assert_eq!(c.call_err("annox/publish", json!({"textDocument":doc,"annotations":[a,b,d]})), 1003);
+    assert!(Index::read(&f.ws).events.values().all(|(_, loc)| loc.area == annox_core::storage::Area::Local));
+    let published = c.call("annox/publish", json!({"textDocument":doc,"annotations":[a,b,d,later]}));
+    assert_eq!(published.as_array().unwrap().len(), 4);
+    assert!(published.as_array().unwrap().iter().all(|v| v["local"] == false));
+    let index = Index::read(&f.ws);
+    assert_eq!(index.events[reply.as_str().unwrap()].1.area, annox_core::storage::Area::Shared);
+    assert_eq!(index.events[unrelated.as_str().unwrap()].1.area, annox_core::storage::Area::Local);
+    f.client.shutdown();
+}

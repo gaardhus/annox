@@ -174,5 +174,39 @@ wait("the link removed", function()
   return #thread().links == 0
 end)
 
+-- Publishing all drafts in notes.md needs confirmation for a draft in a
+-- closed file, even after the link has been removed.
+vim.fn.writefile({ "Private notes" }, root .. "/extra.md")
+local function draft(file, quote, body)
+  return cli({ "comment", file, "--quote", quote, "--body", body, "--local", "--author", "mailto:ada@example.org" })
+end
+local extra = draft("extra.md", "Private", "Check assumptions")
+local selected = draft("notes.md", "Tightness", "Check bounds")
+cli({ "link", selected.id, extra.id, "--author", "mailto:ada@example.org" })
+cli({ "link", selected.id, extra.id, "--remove", "--author", "mailto:ada@example.org" })
+wait("new draft", function()
+  return require("annox.util").find_annotation(notes, selected.id)
+end)
+local confirm = vim.fn.confirm
+local dialogs = 0
+vim.fn.confirm = function(message, buttons, default)
+  check(message:find("extra.md", 1, true) and message:find("Check assumptions", 1, true), message)
+  check(buttons == "&Publish together\n&Cancel" and default == 2, "cancel by default")
+  dialogs = dialogs + 1
+  return dialogs == 1 and 2 or 1
+end
+vim.cmd("Annox! publish")
+wait("cancel publication", function()
+  return dialogs == 1
+end)
+check(cli({ "show", selected.id })["local"] and cli({ "show", extra.id })["local"], "cancel kept both local")
+annox.publish({ annotation = selected.id })
+wait("publish together", function()
+  local a = require("annox.util").find_annotation(notes, selected.id)
+  return a and not a["local"]
+end)
+vim.fn.confirm = confirm
+check(dialogs == 2 and not cli({ "show", extra.id })["local"], "confirmed both drafts")
+
 print("annox nvim relate: OK")
 vim.cmd.qall({ bang = true })
