@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0](https://github.com/gaardhus/annox/compare/v0.19.0...v0.20.0) - 2026-12-13
+
+### Breaking changes
+
+- *(core)* Replace label with declared tags: `label` is gone from events, derived state, the protocol
+and the CLI (`--label`, `edit --label`); `annox edit` requires `--body`.
+
+### Added
+
+- *(core)* Link related threads
+- *(lsp)* Identify annotations in workspace symbols
+- *(nvim)* Tag, link and open related threads
+- *(vscode)* Tag, link and go to related threads
+- *(zed)* Add tasks to tag and link threads
+- *(nvim)* Focus the thread window when it opens
+- *(editors)* Confirm linked drafts before publishing them together
+
+### Documentation
+
+- Match the reference diagram to the review workflow
+
 ## [0.19.0](https://github.com/gaardhus/annox/compare/v0.18.1...v0.19.0) - 2026-12-13
 
 ### Breaking changes
