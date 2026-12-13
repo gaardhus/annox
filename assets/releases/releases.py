@@ -33,6 +33,7 @@ SCOPES = {
     "sync": "Sync",
     "nvim": "Neovim",
     "vscode": "VS Code",
+    "zed": "Zed",
     "editors": "Editors",
     "skill": "Agent skill",
     "install": "Installer",
