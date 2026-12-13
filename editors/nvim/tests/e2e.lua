@@ -149,12 +149,11 @@ local function reply_body(old)
   end
 end
 
--- A reply is edited from the thread float: focus it, put the cursor on the
--- reply, press e.
+-- A reply is edited from the thread float, which opens focused: put the
+-- cursor on the reply, press e.
 local source_win = vim.api.nvim_get_current_win()
 annox.thread({ annotation = comment.id })
-annox.thread({ annotation = comment.id })
-check(#floats() == 1 and vim.api.nvim_get_current_win() == floats()[1], "second :Annox thread focuses the float")
+check(#floats() == 1 and vim.api.nvim_get_current_win() == floats()[1], ":Annox thread focuses the float")
 check(vim.api.nvim_win_get_config(floats()[1]).footer ~= nil, "the thread float shows its keys")
 vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(0), 0 })
 vim.api.nvim_feedkeys("e", "x", false)
@@ -196,7 +195,6 @@ local function reply_count()
 end
 
 -- d in the thread float deletes the reply, and :Annox restore brings it back.
-annox.thread({ annotation = comment.id })
 annox.thread({ annotation = comment.id })
 vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(0), 0 })
 vim.api.nvim_feedkeys("d", "x", false)
@@ -262,7 +260,6 @@ end)
 vim.api.nvim_win_close(floats()[1], true)
 
 -- e on a suggestion's author line edits its explanation.
-annox.thread({ annotation = suggestion.id })
 annox.thread({ annotation = suggestion.id })
 vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(0), 0 })
 vim.api.nvim_feedkeys("e", "x", false)

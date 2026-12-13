@@ -29,7 +29,7 @@ local steps = {
   -- Read Ada's comment and answer it.
   { type = "/resistance<CR>", wait = 600 },
   { type = ":Annox thread<CR>", wait = 2600 },
-  { type = "l", wait = 300 },
+  { type = "q", wait = 300 },
   { type = ":Annox reply<CR>", wait = 500 },
   -- Esc leaves insert mode, and Esc again sends.
   { type = "The feed. I'll make that explicit.<Esc><Esc>", wait = 1600 },
@@ -41,7 +41,7 @@ local steps = {
   -- Review and accept Ada's suggestion.
   { type = "/never<CR>", wait = 500 },
   { type = ":Annox thread<CR>", wait = 2600 },
-  { type = "h", wait = 300 },
+  { type = "q", wait = 300 },
   { type = ":Annox accept<CR>", wait = 2200 },
   -- Suggestion mode: edit as usual, edits become suggestions.
   { raw = "gg", wait = 300 },

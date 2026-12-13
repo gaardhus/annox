@@ -351,7 +351,8 @@ local function style_hover(win, fbuf)
   style_diff_blocks(fbuf, changes)
 end
 
---- Shows the thread under the cursor in a floating window.
+--- Shows the thread under the cursor in a floating window, with the cursor
+--- in it, so that its keys work at once.
 function M.thread(opts)
   with_annotation(opts or {}, nil, function(id)
     local bufnr = vim.api.nvim_get_current_buf()
@@ -434,6 +435,9 @@ function M.thread(opts)
         require("annox.actions").approve({ annotation = a.id })
       end, "annox: approve the suggestion")
     end
+    -- Unlike a hover, entered at once: the footer's keys work only inside.
+    -- Leaving the float closes it.
+    vim.api.nvim_set_current_win(win)
   end)
 end
 
