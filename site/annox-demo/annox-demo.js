@@ -143,6 +143,11 @@ mark.suggestion.active { background: color-mix(in srgb, var(--annox-accent) 40%,
 .tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: .7rem; color: var(--annox-muted); box-shadow: inset 0 -2px transparent; }
 .tabs button[aria-selected="true"] { color: var(--annox-ink); box-shadow: inset 0 -2px var(--annox-accent); }
 .panel { overflow: auto; padding: .75rem; display: flex; flex-direction: column; gap: .6rem; }
+.loading .bar { min-height: 2.9rem; }
+.placeholder { color: var(--annox-ink); opacity: .85; }
+.skeleton { height: 5.5rem; border-radius: 8px; background: linear-gradient(90deg, var(--annox-line) 25%, color-mix(in srgb, var(--annox-line) 40%, transparent) 50%, var(--annox-line) 75%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 .empty { color: var(--annox-muted); font-size: .875rem; padding: .5rem .25rem; }
 .section { color: var(--annox-muted); font-size: .8125rem; margin: .5rem .25rem 0; }
 
@@ -244,7 +249,18 @@ class AnnoxDemo extends HTMLElement {
   async connectedCallback() {
     if (this.shadowRoot.childElementCount) return;
     if (this.#text === null) this.#initialText = dedent(this.textContent);
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="empty">Loading annox…</div>`;
+    // Show the document in a frame of the final size, so nothing shifts when the module arrives.
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+      <div class="frame loading" aria-busy="true">
+        <div class="doc">
+          <div class="bar"><span class="hint">Loading annox…</span></div>
+          <div class="editor"><pre class="placeholder">${esc(this.#initialText)}</pre></div>
+        </div>
+        <aside class="margin">
+          <div class="tabs"></div>
+          <div class="panel"><div class="skeleton"></div><div class="skeleton"></div></div>
+        </aside>
+      </div>`;
     try {
       await annox.load();
     } catch (e) {
