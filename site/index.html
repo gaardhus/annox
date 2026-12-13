@@ -102,7 +102,8 @@
           <p>
             Every change is one immutable JSON event in <code>.annox/</code>.
             Commit it with the document. Merges don't conflict, because nothing
-            is ever rewritten.
+            is ever rewritten. Threads group under declared tags in
+            <code>annox.json</code> and link across files.
           </p>
         </div>
         <div>
@@ -119,9 +120,11 @@
             Like LSP, <code>annox lsp</code> does the work once. Plain LSP
             editors get diagnostics and code actions. The
             <a href="neovim.html">Neovim plugin</a> and the
-            <a href="vscode.html">VS Code extension</a> cover the full workflow.
-            In <a href="zed.html">Zed</a>, hover to read threads and use code
-            actions to review suggestions.
+            <a href="vscode.html">VS Code extension</a> cover the full
+            workflow, including tagging, linking related threads, and
+            publishing linked drafts together. In <a href="zed.html">Zed</a>,
+            hover to read threads and tags, review suggestions with code
+            actions, or run tasks to tag and link them.
           </p>
         </div>
       </section>
@@ -260,9 +263,14 @@
 annox comment paper.md \
   --quote "the bound is tight" --body "Cite Lemma 4?"
 
-<span class="comment"># Suggest an edit; with --json, commands print JSON with the new id</span>
+<span class="comment"># Suggest an edit; --json prints the new id</span>
 id=$(annox suggest paper.md --json \
   --quote "teh" --replace "the" | jq -r .id)
+
+<span class="comment"># Tag a thread or link it to a related one</span>
+annox tags --declare typo
+annox tag "$id" typo
+annox link "$id" "$other_id"
 
 <span class="comment"># Apply the suggestion to the file</span>
 annox accept "$id"</code></pre>
@@ -292,6 +300,12 @@ A good annotation should behave like a pencil mark: it belongs to the document, 
       const ada = { id: "mailto:ada@example.org", name: "Ada Lovelace" };
       const agent = { id: "urn:agent:claude", name: "Claude" };
 
+      demo.tags = {
+        citation: { description: "Needs a source or reference" },
+        clarity: { description: "Wording or structure to tighten" },
+        typo: { description: "Spelling or grammar fix" },
+        blocking: { description: "Must be resolved before sharing" },
+      };
       demo.text = text;
       demo.annotations = [
         {
@@ -299,6 +313,7 @@ A good annotation should behave like a pencil mark: it belongs to the document, 
           quote: "Fermat famously noted a proof",
           body: "Worth a citation? The note is in his copy of Diophantus.",
           author: ada,
+          tags: ["citation"],
           replies: [
             {
               author: agent,
@@ -312,13 +327,24 @@ A good annotation should behave like a pencil mark: it belongs to the document, 
           replacement: "the",
           body: "Typo.",
           author: agent,
+          tags: ["typo"],
           reactions: [{ author: ada, reaction: "👍" }],
         },
         {
+          key: "loose",
           kind: "suggestion",
           quote: "it tends to fall off",
           replacement: "it comes loose",
           author: ada,
+          tags: ["clarity"],
+        },
+        {
+          kind: "comment",
+          quote: "stays next to the words",
+          body: "Echoes the point above about margins keeping their place.",
+          author: agent,
+          tags: ["clarity"],
+          links: ["loose"],
         },
       ];
 

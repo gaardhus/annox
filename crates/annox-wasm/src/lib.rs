@@ -101,15 +101,16 @@ pub fn applied_text_search_json(raw: &str, anchor: &str, replacement: &str) -> R
 
 pub fn derive_json(events: &str) -> Result<String, String> {
     let events: Vec<Event> = parse("events", events)?;
-    let mut ids: Vec<&str> = events.iter().filter_map(|e| e.annotation.as_deref()).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let derived: Vec<Value> = ids
+    let states = replay::derive_all(&events);
+    let back = replay::backlinks(&states);
+    let derived: Vec<Value> = states
         .into_iter()
-        .filter_map(|id| {
-            let mut a = replay::derive_annotation(&events, id)?;
-            a["heads"] = json!(replay::annotation_heads(&events, id));
-            Some(a)
+        .map(|(id, mut a)| {
+            a["heads"] = json!(replay::annotation_heads(&events, &id));
+            if a["kind"] != "reply" {
+                a["linkedFrom"] = json!(back.visible.get(&id).cloned().unwrap_or_default());
+            }
+            a
         })
         .collect();
     Ok(Value::Array(derived).to_string())
@@ -148,10 +149,16 @@ pub fn applied_text_search(text: &str, anchor: &str, replacement: &str) -> Resul
 }
 
 /// Derives every annotation in a JSON array of events (§2.5.6), each with
-/// its `heads` for the `after` of the next event.
+/// its `heads` for the `after` of the next event and `linkedFrom` (§2.5.8).
 #[wasm_bindgen]
 pub fn derive(events: &str) -> Result<String, JsError> {
     derive_json(events).map_err(|e| JsError::new(&e))
+}
+
+/// Whether `tag` is a valid tag: non-empty, with no whitespace or commas (§2.4).
+#[wasm_bindgen(js_name = isTag)]
+pub fn is_tag(tag: &str) -> bool {
+    replay::is_tag(tag)
 }
 
 #[cfg(test)]
@@ -184,14 +191,41 @@ mod tests {
         assert_eq!(found.unwrap(), r#"{"end":6,"start":3}"#);
         assert_eq!(applied_text_search_json("😀 a cat", &anchor, "the").unwrap(), "null");
 
-        let events = json!([{
-            "id": "01", "annotation": "01", "after": [], "type": "create",
-            "author": { "id": "urn:x" }, "time": "2026-09-30T00:00:00Z",
-            "kind": "suggestion", "target": serde_json::from_str::<Value>(&anchor).unwrap(),
-            "edit": { "replacement": "the" }
-        }]);
+        let events = json!([
+            {
+                "id": "019c0000-0000-7000-8000-000000000001",
+                "annotation": "019c0000-0000-7000-8000-000000000001",
+                "after": [], "type": "create",
+                "author": { "id": "urn:x" }, "time": "2026-09-30T00:00:00Z",
+                "kind": "suggestion", "target": serde_json::from_str::<Value>(&anchor).unwrap(),
+                "edit": { "replacement": "the" },
+                "tags": ["typo"]
+            },
+            {
+                "id": "019c1111-1111-7111-8111-111111111111",
+                "annotation": "019c1111-1111-7111-8111-111111111111",
+                "after": [], "type": "create",
+                "author": { "id": "urn:x" }, "time": "2026-09-30T00:00:01Z",
+                "kind": "comment", "target": serde_json::from_str::<Value>(&anchor).unwrap(),
+                "body": "Second note"
+            },
+            {
+                "id": "019c2222-2222-7222-8222-222222222222",
+                "annotation": "019c1111-1111-7111-8111-111111111111",
+                "after": ["019c1111-1111-7111-8111-111111111111"],
+                "type": "link",
+                "author": { "id": "urn:x" }, "time": "2026-09-30T00:00:02Z",
+                "target": "019c0000-0000-7000-8000-000000000001"
+            }
+        ]);
         let d: Value = serde_json::from_str(&derive_json(&events.to_string()).unwrap()).unwrap();
         assert_eq!(d[0]["status"], "open");
-        assert_eq!(d[0]["heads"], json!(["01"]));
+        assert_eq!(d[0]["heads"], json!(["019c0000-0000-7000-8000-000000000001"]));
+        assert_eq!(d[0]["tags"], json!(["typo"]));
+        assert_eq!(d[0]["linkedFrom"], json!(["019c1111-1111-7111-8111-111111111111"]));
+        assert_eq!(d[1]["links"], json!(["019c0000-0000-7000-8000-000000000001"]));
+        assert!(is_tag("typo"));
+        assert!(!is_tag("no spaces"));
+        assert!(!is_tag("a,b"));
     }
 }

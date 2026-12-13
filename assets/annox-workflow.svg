@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 972 460" width="972" height="460" role="img" aria-labelledby="wf-title wf-desc">
   <title id="wf-title">The annox review workflow</title>
-  <desc id="wf-desc">Four steps. Annotate: highlight, comment on, or suggest edits to a plain-text file, from an editor or an agent. Discuss: reply in threads and react to notes, while anchors follow edits to the text. Decide: resolve or reopen comments, approve suggestions with a thumbs-up, and accept, reject, or withdraw them; accepting applies the edit, and a reverting suggestion undoes it. Share: commit the event files with git, or sync them live through a hub. Every action writes one immutable event file to .annox/.</desc>
+  <desc id="wf-desc">Four steps. Annotate: highlight, comment on, or suggest edits to a plain-text file, from an editor or an agent. Discuss: reply in threads, react to notes, tag them, and link related threads across files, while anchors follow edits to the text. Decide: resolve or reopen comments, approve suggestions with a thumbs-up, and accept, reject, or withdraw them; accepting applies the edit, and a reverting suggestion undoes it. Share: commit the event files with git, or sync them live through a hub. Every action writes one immutable event file to .annox/.</desc>
   <style>
     text { font-family: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif; fill: #1f2937; }
     .h { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
@@ -132,7 +132,7 @@
     <path class="rule" d="M24 272H192"/>
     <text class="cap muted" x="24" y="294">FROM</text>
     <text class="s" x="24" y="314"><tspan class="b">You</tspan> in Neovim, VS Code,</text>
-    <text class="s" x="24" y="330">or any LSP editor</text>
+    <text class="s" x="24" y="330">Zed, or any LSP editor</text>
     <text class="s" x="24" y="352"><tspan class="b">Agents</tspan> via the CLI or MCP</text>
   </g>
 
@@ -142,6 +142,8 @@
     <circle class="av-a" cx="292" cy="107" r="8"/>
     <text class="s b on-accent" x="292" y="111" text-anchor="middle" font-size="10">A</text>
     <text class="s b" x="306" y="111">Ada</text>
+    <rect class="pill" x="384" y="98" width="52" height="18" rx="9"/>
+    <text class="s" x="410" y="111" text-anchor="middle">#proof</text>
     <text class="t" x="286" y="134">Cite Lemma 4 here?</text>
     <rect class="soft" x="292" y="154" width="152" height="56" rx="8"/>
     <circle class="av-b" cx="308" cy="171" r="8"/>
@@ -150,13 +152,14 @@
     <text class="t" x="302" y="198">Added, see Section 3.</text>
     <rect class="pill" x="386" y="162" width="50" height="18" rx="9"/>
     <text class="s" x="411" y="175" text-anchor="middle">👍 Ada</text>
-    <path class="rule" d="M276 228H444"/>
-    <text class="t b" x="276" y="252">Anchors follow edits</text>
-    <text class="s muted" x="276" y="272">When the text changes, each</text>
-    <text class="s muted" x="276" y="288">note finds its quote again,</text>
-    <text class="s muted" x="276" y="304">or is flagged as orphaned.</text>
-    <text class="t b" x="276" y="332">Nothing is lost</text>
-    <text class="s muted" x="276" y="352">History keeps every change</text>
+    <path class="rule" d="M276 226H444"/>
+    <text class="t b" x="276" y="246">Anchors follow edits</text>
+    <text class="s muted" x="276" y="264">Notes find moved quotes,</text>
+    <text class="s muted" x="276" y="280">or show as orphaned.</text>
+    <text class="t b" x="276" y="306">Tags, links &amp; history</text>
+    <text class="s muted" x="276" y="324">Group threads with tags,</text>
+    <text class="s muted" x="276" y="340">link across files, and keep</text>
+    <text class="s muted" x="276" y="356">every change in history.</text>
   </g>
 
   <!-- 3. Decide -->

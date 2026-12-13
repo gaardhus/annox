@@ -31,9 +31,12 @@ export const applySuggestion = (text, anchor, replacement) =>
 export const appliedTextSearch = (text, anchor, replacement) =>
   JSON.parse(wasm.appliedTextSearch(text, JSON.stringify(anchor), replacement));
 
-/** Derives every annotation from a list of events (§2.5.6), each with its `heads`. */
+/** Derives every annotation from a list of events (§2.5.6), with `heads` and `linkedFrom` (§2.5.8). */
 export const derive = (events) =>
   JSON.parse(wasm.derive(JSON.stringify(events)));
+
+/** Whether `tag` is valid: non-empty, with no whitespace or commas (§2.4). */
+export const isTag = (tag) => wasm.isTag(tag);
 
 /** A new id: a UUIDv7 (§2.1). */
 export function newId() {

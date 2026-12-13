@@ -4,10 +4,10 @@
 //   <script type="module" src="annox-demo/annox-demo.js"></script>
 //   <annox-demo path="essay.md">Some text to annotate.</annox-demo>
 //
-// Properties: `text`, `annotations` (seed notes, see `seed`), `events` (read
-// only). Attributes: `path`, `author` (your display name). Fires
-// `annoxchange` with `{ text, events }` after every change. Theme it with the
-// `--annox-*` custom properties below.
+// Properties: `text`, `annotations` (seed notes, see `seed`), `tags` (declared
+// tags, like `annox.json`), `events` (read only). Attributes: `path`, `author`
+// (your display name). Fires `annoxchange` with `{ text, events }` after every
+// change. Theme it with the `--annox-*` custom properties below.
 
 import * as annox from "./annox.js";
 
@@ -169,9 +169,49 @@ ins { color: var(--annox-ins); text-decoration: none; }
 .body { margin: .3rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reply { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid var(--annox-line); font-size: .9rem; }
 .reply strong { font-weight: 600; }
+.tags { display: flex; gap: .3rem; flex-wrap: wrap; margin: .45rem 0 0; }
+.tag {
+  font-size: .75rem; padding: .05rem .45rem; border-radius: 99px;
+  border: 1px solid var(--annox-line); background: var(--annox-surface); color: var(--annox-muted);
+}
+.tag.undeclared { border-style: dashed; }
+.links { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; margin: .45rem 0 0; font-size: .8125rem; color: var(--annox-muted); }
+.link-chip {
+  font-size: .75rem; padding: .1rem .45rem; border-radius: 6px; text-align: left;
+  border: 1px solid color-mix(in srgb, var(--annox-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--annox-accent) 10%, transparent);
+  color: var(--annox-ink); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.link-chip:hover:not(:disabled) { border-color: var(--annox-accent); }
+.add-chip {
+  font-size: .75rem; padding: .05rem .45rem; border-radius: 99px; line-height: inherit;
+  border-style: dashed; background: transparent; color: var(--annox-muted);
+}
+.add-chip:hover:not(:disabled) { color: var(--annox-ink); border-color: var(--annox-accent); }
+.add-chip { flex: none; white-space: nowrap; }
+.links { flex-wrap: nowrap; }
+.links > span { flex: none; }
+.link-chip { min-width: 0; }
+.note:not(.active):not(:hover):not(:focus-within) .add-chip[aria-pressed="false"] { opacity: .75; }
 .reactions { margin: .45rem 0 0; color: var(--annox-muted); font-size: .8125rem; }
 .actions { display: flex; gap: .4rem; margin-top: .65rem; flex-wrap: wrap; align-items: center; }
 .actions .status { color: var(--annox-muted); font-size: .8125rem; margin-right: auto; }
+button[aria-pressed="true"] {
+  border-color: var(--annox-accent);
+  background: color-mix(in srgb, var(--annox-accent) 14%, var(--annox-paper));
+}
+.picker {
+  margin-top: .55rem; padding: .55rem .6rem; border: 1px solid var(--annox-line);
+  border-radius: 6px; background: var(--annox-surface); display: flex; flex-direction: column; gap: .45rem;
+}
+.picker-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .8125rem; color: var(--annox-muted); }
+.picker-list { display: flex; gap: .35rem; flex-wrap: wrap; }
+.picker-list.vertical { flex-direction: column; flex-wrap: nowrap; }
+.picker .choice { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: .5rem; text-align: left; }
+.picker .choice span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.picker .choice small { color: var(--annox-muted); font-size: .75rem; flex: none; }
+.picker form { margin-top: .1rem; }
+.picker .error-msg { margin: 0; font-size: .78rem; color: var(--annox-del); }
 form { display: flex; flex-direction: column; gap: .45rem; margin-top: .6rem; }
 form input, form textarea {
   border: 1px solid var(--annox-line); border-radius: 6px; padding: .35rem .5rem;
@@ -193,11 +233,14 @@ class AnnoxDemo extends HTMLElement {
   #text = null;
   #initialText = "";
   #seed = [];
+  #initialTags = {};
+  #declaredTags = {};
   #events = [];
   #docId = null;
   #notes = []; // derived roots, with replies and resolutions
   #active = null;
   #draft = null;
+  #picker = null;
   #tab = "notes";
   #ready = false;
 
@@ -234,8 +277,9 @@ class AnnoxDemo extends HTMLElement {
 
   /**
    * Seed notes, created when the demo loads or resets. Each is
-   * `{ kind: "comment" | "suggestion", quote, body, replacement, author, replies, reactions, status }`,
-   * where `quote` is the text to anchor to, `replies` is `[{ author, body }]`, and
+   * `{ key, kind: "comment" | "suggestion", quote, body, replacement, author, tags, links, replies, reactions, status }`,
+   * where `quote` is the text to anchor to, `tags` are tag names, `links` are
+   * `key` values of other seed notes, `replies` is `[{ author, body }]`, and
    * `reactions` is `[{ author, reaction }]`. A 👍 on a suggestion approves it.
    */
   get annotations() {
@@ -243,6 +287,24 @@ class AnnoxDemo extends HTMLElement {
   }
   set annotations(value) {
     this.#seed = value ?? [];
+    if (this.#ready) this.reset();
+  }
+
+  /**
+   * Declared workspace tags (§5.3.1), as `{ [tag]: { description? } }` or an
+   * array of tag names.
+   */
+  get tags() {
+    return structuredClone(this.#ready ? this.#declaredTags : this.#initialTags);
+  }
+  set tags(value) {
+    if (Array.isArray(value)) {
+      this.#initialTags = Object.fromEntries(value.map((t) => [String(t), {}]));
+    } else if (value && typeof value === "object") {
+      this.#initialTags = structuredClone(value);
+    } else {
+      this.#initialTags = {};
+    }
     if (this.#ready) this.reset();
   }
 
@@ -273,12 +335,18 @@ class AnnoxDemo extends HTMLElement {
     this.reset();
   }
 
-  /** Restores the initial text and seed notes. */
+  /** Restores the initial text, declared tags, and seed notes. */
   reset() {
     this.#text = this.#initialText;
     this.#editor.value = this.#text;
     this.#events = [];
-    this.#active = this.#draft = null;
+    this.#active = this.#draft = this.#picker = null;
+    this.#declaredTags = {};
+    for (const [tag, meta] of Object.entries(this.#initialTags)) {
+      if (annox.isTag(tag)) {
+        this.#declaredTags[tag] = meta && typeof meta === "object" ? { ...meta } : {};
+      }
+    }
     this.#docId = annox.newId();
     this.#events.push({
       id: this.#docId,
@@ -289,6 +357,8 @@ class AnnoxDemo extends HTMLElement {
       time: annox.now(),
       path: this.path,
     });
+    const byKey = new Map();
+    const created = [];
     for (const s of this.#seed) {
       const start = this.#text.indexOf(s.quote);
       if (start < 0) continue;
@@ -299,12 +369,32 @@ class AnnoxDemo extends HTMLElement {
         start + s.quote.length,
         this.path,
       );
-      const id = this.#create(s.kind, target, s.body, s.replacement, author);
+      const tags = (s.tags ?? []).filter((t) => annox.isTag(t));
+      for (const t of tags) this.#declaredTags[t] ??= {};
+      const id = this.#create(
+        s.kind,
+        target,
+        s.body,
+        s.replacement,
+        author,
+        null,
+        tags,
+      );
+      if (s.key) byKey.set(s.key, id);
+      created.push([id, s]);
       for (const r of s.replies ?? [])
         this.#reply(id, r.body, r.author ?? this.you);
       for (const r of s.reactions ?? [])
         this.#append(id, "react", { reaction: r.reaction }, r.author ?? this.you);
       if (s.status) this.#setStatus(id, s.status, author);
+    }
+    for (const [id, s] of created) {
+      for (const raw of s.links ?? []) {
+        const targetId = byKey.get(raw) ?? raw;
+        if (targetId && targetId !== id) {
+          this.#append(id, "link", { target: targetId }, s.linkAuthor ?? s.author ?? this.you);
+        }
+      }
     }
     this.#changed();
   }
@@ -326,9 +416,10 @@ class AnnoxDemo extends HTMLElement {
     return id;
   }
 
-  #create(kind, target, body, replacement, author, reverts) {
+  #create(kind, target, body, replacement, author, reverts, tags) {
     const fields = { kind, target };
     if (body) fields.body = body;
+    if (tags?.length) fields.tags = tags;
     if (kind === "suggestion") fields.edit = { replacement: replacement ?? "" };
     if (reverts) fields.reverts = reverts;
     return this.#append(annox.newId(), "create", fields, author);
@@ -369,6 +460,59 @@ class AnnoxDemo extends HTMLElement {
     const fields = { reaction: APPROVAL };
     if (mine) fields.removed = true;
     this.#append(id, "react", fields);
+  }
+
+  /** Adds or removes declared `tag` on thread `id` (§2.5.8). */
+  #toggleTag(id, tag) {
+    const n = this.#notes.find((x) => x.id === id);
+    if (!n) return;
+    const has = (n.tags ?? []).includes(tag);
+    this.#append(id, "tag", has ? { tag, removed: true } : { tag });
+  }
+
+  /** Declares a new tag in the demo workspace and tags thread `id` (§5.3.1). */
+  #declareAndTag(id, rawTag, rawDesc) {
+    const tag = rawTag.trim();
+    if (!annox.isTag(tag)) {
+      this.#picker = {
+        id,
+        kind: "tag",
+        error: "Tags must be non-empty with no spaces or commas.",
+      };
+      this.#renderPanel();
+      return false;
+    }
+    const description = rawDesc.trim();
+    this.#declaredTags[tag] = description
+      ? { description }
+      : (this.#declaredTags[tag] ?? {});
+    const n = this.#notes.find((x) => x.id === id);
+    if (n && !(n.tags ?? []).includes(tag)) {
+      this.#append(id, "tag", { tag });
+    }
+    this.#picker = { id, kind: "tag" };
+    return true;
+  }
+
+  /** Links or unlinks threads `id` and `targetId` (§2.4, §2.5.8). */
+  #toggleLink(id, targetId) {
+    const n = this.#notes.find((x) => x.id === id);
+    const other = this.#notes.find((x) => x.id === targetId);
+    if (!n || !other || id === targetId) return;
+    const linked =
+      (n.links ?? []).includes(targetId) ||
+      (n.linkedFrom ?? []).includes(targetId);
+    if (!linked) {
+      this.#append(id, "link", { target: targetId });
+      return;
+    }
+    // Unlinking writes `removed: true` on whichever side(s) hold the link.
+    if ((n.links ?? []).includes(targetId)) {
+      this.#append(id, "link", { target: targetId, removed: true });
+    }
+    if ((other.links ?? []).includes(id)) {
+      this.#append(targetId, "link", { target: id, removed: true });
+    }
   }
 
   /** Suggests putting back the text an accepted suggestion replaced (§4.3.4). */
@@ -438,8 +582,8 @@ class AnnoxDemo extends HTMLElement {
     this.shadowRoot.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.target.form)
         e.target.form.requestSubmit();
-      if (e.key === "Escape" && this.#draft) {
-        this.#draft = null;
+      if (e.key === "Escape" && (this.#draft || this.#picker)) {
+        this.#draft = this.#picker = null;
         this.#renderPanel();
       }
     });
@@ -496,6 +640,8 @@ class AnnoxDemo extends HTMLElement {
 
   #activate(id) {
     this.#active = id;
+    if (this.#picker && this.#picker.id !== id) this.#picker = null;
+    this.#tab = "notes";
     this.#renderDoc();
     this.#renderPanel();
     this.shadowRoot
@@ -595,6 +741,48 @@ class AnnoxDemo extends HTMLElement {
       </form></article>`;
   }
 
+  #noteSummary(n) {
+    const author = n.author?.name ?? n.author?.id ?? "Note";
+    const quote = n.target?.selectors?.quote?.exact ?? "";
+    const shown = quote
+      ? `"${quote.length > 26 ? quote.slice(0, 25) + "…" : quote}"`
+      : "(insertion point)";
+    return `${author} · ${shown}`;
+  }
+
+  #pickerHtml(n) {
+    if (this.#picker?.kind === "tag") {
+      const current = new Set(n.tags ?? []);
+      const names = [...new Set([...Object.keys(this.#declaredTags), ...current])].sort();
+      const chips = names.map((t) => {
+        const declared = t in this.#declaredTags;
+        const desc = this.#declaredTags[t]?.description ?? (declared ? "" : "Undeclared tag");
+        return `<button type="button" data-action="toggle-tag" data-tag="${esc(t)}" aria-pressed="${current.has(t)}" title="${esc(desc)}">#${esc(t)}${declared ? "" : " (undeclared)"}</button>`;
+      });
+      return `<div class="picker">
+        <div class="picker-head"><span>Tags</span><button type="button" data-action="close-picker">Done</button></div>
+        ${chips.length ? `<div class="picker-list">${chips.join("")}</div>` : `<p class="empty">No tags declared yet.</p>`}
+        <form data-form="declare-tag">
+          <input name="tag" placeholder="Declare new tag (e.g. nit)" aria-label="New tag" required>
+          <input name="description" placeholder="Description (optional)" aria-label="Tag description">
+          ${this.#picker.error ? `<p class="error-msg">${esc(this.#picker.error)}</p>` : ""}
+          <div class="row"><button class="primary">Declare &amp; tag</button></div>
+        </form>
+      </div>`;
+    }
+    const linked = new Set([...(n.links ?? []), ...(n.linkedFrom ?? [])]);
+    const others = this.#notes.filter((x) => x.id !== n.id);
+    const items = others.map((other) => {
+      const on = linked.has(other.id);
+      const badge = on ? "Linked" : other.status === "open" ? "Link" : other.status;
+      return `<button type="button" class="choice" data-action="toggle-link" data-target="${esc(other.id)}" aria-pressed="${on}"><span>${esc(this.#noteSummary(other))}</span><small>${esc(badge)}</small></button>`;
+    });
+    return `<div class="picker">
+      <div class="picker-head"><span>Link to another thread</span><button type="button" data-action="close-picker">Done</button></div>
+      ${items.length ? `<div class="picker-list vertical">${items.join("")}</div>` : `<p class="empty">No other threads to link yet.</p>`}
+    </div>`;
+  }
+
   #noteHtml(n) {
     const r = n.resolution;
     const suggestion = n.kind === "suggestion";
@@ -632,26 +820,46 @@ class AnnoxDemo extends HTMLElement {
       }
       actions += `<button data-action="status" data-status="rejected">Reject</button>`;
       const mine = n.approvals.some((a) => a.author.id === this.you.id);
-      actions += `<button data-action="approve" aria-pressed="${mine}" title="Tell other reviewers you agree, without applying it">${mine ? "Unapprove" : `${APPROVAL} Approve`}</button>`;
+      const approvers = n.approvals.filter((a) => !a.stale);
+      const who = approvers.length ? `Approved by ${names(approvers)}. ` : "";
+      const count = approvers.length ? ` ${approvers.length}` : "";
+      actions += `<button data-action="approve" aria-pressed="${mine}" aria-label="${mine ? "Remove your approval" : "Approve"}" title="${esc(who)}${mine ? "Click to remove your approval" : "Tell other reviewers you agree, without applying it"}">${APPROVAL}${count}</button>`;
     } else {
       actions = `<button data-action="status" data-status="resolved">Resolve</button>`;
     }
+    const open = n.status === "open";
+    const addChip = (kind, label) =>
+      `<button type="button" class="add-chip" data-action="picker" data-kind="${kind}" aria-pressed="${this.#picker?.id === n.id && this.#picker?.kind === kind}">${label}</button>`;
 
-    // A suggestion's 👍 is its approval (§2.5.7); approvals of an earlier
-    // version are left out.
-    const approved = suggestion ? n.approvals.filter((a) => !a.stale) : [];
+    const tags = (n.tags ?? []).map((t) => {
+      const declared = t in this.#declaredTags;
+      const desc = this.#declaredTags[t]?.description ?? (declared ? "" : "Undeclared tag");
+      return `<span class="tag${declared ? "" : " undeclared"}"${desc ? ` title="${esc(desc)}"` : ""}>#${esc(t)}</span>`;
+    });
+
+    // Links are stored on one thread and displayed on both (§2.5.8).
+    const linkedIds = [...new Set([...(n.links ?? []), ...(n.linkedFrom ?? [])])].sort();
+    const links = linkedIds.map((tid) => {
+      const other = this.#notes.find((x) => x.id === tid);
+      if (!other) return `<span class="tag undeclared" title="Linked thread ${esc(tid)} is unavailable">↗ unavailable</span>`;
+      return `<button type="button" class="link-chip" data-action="jump" data-target="${esc(tid)}" title="Jump to linked thread">↗ ${esc(this.#noteSummary(other))}</button>`;
+    });
+
+    // A suggestion's 👍 is its approval (§2.5.7), shown on the Approve button.
     const reactions = Object.entries(n.reactions ?? {})
       .filter(([r]) => !(suggestion && r === APPROVAL))
       .map(([r, by]) => `${r} ${esc(names(by))}`);
-    if (approved.length) reactions.unshift(`${APPROVAL} Approved by ${esc(names(approved))}`);
 
     return `<article class="note ${n.kind} ${active ? "active" : ""} ${n.status !== "open" ? "closed" : ""} ${r.state === "orphaned" ? "orphan" : ""}" data-id="${esc(n.id)}">
       <header><strong>${esc(n.author?.name ?? n.author?.id)}</strong> ${suggestion ? (n.reverts ? "suggested a revert" : "suggested") : n.body ? "commented" : "highlighted"} ${n.status === "open" ? state : ""}</header>
       <div class="quote">${target}</div>
       ${n.body ? `<p class="body">${esc(n.body)}</p>` : ""}
+      ${tags.length || open ? `<div class="tags">${tags.join("")}${open ? addChip("tag", "+ tag") : ""}${open && !links.length ? addChip("link", "+ link") : ""}</div>` : ""}
+      ${links.length ? `<div class="links"><span>Linked:</span>${links.join("")}${open ? addChip("link", "+ link") : ""}</div>` : ""}
       ${reactions.length ? `<p class="reactions">${reactions.join(" · ")}</p>` : ""}
       ${n.replies.map((x) => `<div class="reply"><strong>${esc(x.author?.name ?? x.author?.id)}</strong> ${esc(x.body)}</div>`).join("")}
       <div class="actions">${actions}</div>
+      ${n.status === "open" && this.#picker?.id === n.id ? this.#pickerHtml(n) : ""}
       ${active && n.status === "open" ? `<form data-form="reply"><input name="reply" placeholder="Reply" aria-label="Reply" required></form>` : ""}
     </article>`;
   }
@@ -669,7 +877,7 @@ class AnnoxDemo extends HTMLElement {
       const target = annox.createAnchor(this.text, start, end, this.path);
       // A highlight is a comment with no body (§2.2).
       this.#active = this.#create("comment", target, "", null, this.you);
-      this.#draft = null;
+      this.#draft = this.#picker = null;
       this.#tab = "notes";
       this.#changed();
     } else if (action?.dataset.action === "draft") {
@@ -684,7 +892,7 @@ class AnnoxDemo extends HTMLElement {
         body: "",
         replacement: quote,
       };
-      this.#active = null;
+      this.#active = this.#picker = null;
       this.#tab = "notes";
       this.#renderPanel();
       this.shadowRoot
@@ -692,20 +900,44 @@ class AnnoxDemo extends HTMLElement {
         ?.focus();
     } else if (action?.dataset.action === "revert" && note) {
       this.#active = this.#revert(note.dataset.id);
+      this.#picker = null;
       this.#changed();
     } else if (action?.dataset.action === "approve" && note) {
       this.#toggleApproval(note.dataset.id);
       this.#changed();
+    } else if (action?.dataset.action === "picker" && note) {
+      const same =
+        this.#picker?.id === note.dataset.id &&
+        this.#picker?.kind === action.dataset.kind;
+      this.#picker = same
+        ? null
+        : { id: note.dataset.id, kind: action.dataset.kind };
+      this.#active = note.dataset.id;
+      this.#renderDoc();
+      this.#renderPanel();
+    } else if (action?.dataset.action === "close-picker") {
+      this.#picker = null;
+      this.#renderPanel();
+    } else if (action?.dataset.action === "toggle-tag" && note) {
+      this.#toggleTag(note.dataset.id, action.dataset.tag);
+      this.#changed();
+    } else if (action?.dataset.action === "toggle-link" && note) {
+      this.#toggleLink(note.dataset.id, action.dataset.target);
+      this.#changed();
+    } else if (action?.dataset.action === "jump") {
+      this.#picker = null;
+      this.#activate(action.dataset.target);
     } else if (action?.dataset.action === "cancel") {
       this.#draft = null;
       this.#renderPanel();
     } else if (action?.dataset.action === "status" && note) {
+      if (this.#picker?.id === note.dataset.id) this.#picker = null;
       this.#setStatus(note.dataset.id, action.dataset.status, this.you);
       this.#changed();
     } else if (
       note &&
       note.dataset.id !== this.#active &&
-      !e.target.closest("form")
+      !e.target.closest("form, .picker")
     ) {
       this.#activate(note.dataset.id);
     }
@@ -728,6 +960,9 @@ class AnnoxDemo extends HTMLElement {
       const body = form.reply.value.trim();
       if (!body) return;
       this.#reply(form.closest(".note").dataset.id, body, this.you);
+    } else if (form.dataset.form === "declare-tag") {
+      const id = form.closest(".note").dataset.id;
+      if (!this.#declareAndTag(id, form.tag.value, form.description.value)) return;
     }
     this.#changed();
   }

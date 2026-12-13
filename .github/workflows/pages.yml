@@ -17,6 +17,7 @@ on:
       - spec/*.md
       - editors/nvim/README.md
       - editors/vscode/README.md
+      - editors/zed/README.md
       - harnesses/README.md
       - crates/annox-core/**
       - crates/annox-wasm/**
