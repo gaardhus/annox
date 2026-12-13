@@ -50,6 +50,7 @@ export async function run(): Promise<void> {
   const ext = vscode.extensions.getExtension("gaardhus.annox");
   assert.ok(ext, "extension installed");
   const api = (await ext.activate()) as Api;
+  assert.ok(api.annox.client, api.annox.startupError ?? "annox language server did not start");
   const doc = await vscode.workspace.openTextDocument(path.join(root, "paper.tex"));
   let editor = await vscode.window.showTextDocument(doc);
   const focus = async () => {

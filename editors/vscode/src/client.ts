@@ -69,6 +69,7 @@ export interface ClientHooks {
 
 export class Annox implements vscode.Disposable {
   client: LanguageClient | undefined;
+  startupError: string | undefined;
   readonly output = vscode.window.createOutputChannel("annox", { log: true });
 
   constructor(
@@ -78,6 +79,7 @@ export class Annox implements vscode.Disposable {
 
   async start(): Promise<void> {
     if (this.client) return;
+    this.startupError = undefined;
     const command = resolveBinary();
     const serverOptions: ServerOptions = { command, args: ["lsp"] };
     const clientOptions: LanguageClientOptions = {
@@ -127,11 +129,12 @@ export class Annox implements vscode.Disposable {
     } catch (e) {
       this.client = undefined;
       const message = e instanceof Error ? e.message : String(e);
-      const choice = await vscode.window.showErrorMessage(
-        `annox: could not start \`${command} lsp\`: ${message}. Install annox or set "annox.path".`,
-        "Open Settings",
-      );
-      if (choice) void vscode.commands.executeCommand("workbench.action.openSettings", "annox.path");
+      this.startupError = `annox: could not start \`${command} lsp\`: ${message}`;
+      this.output.error(this.startupError);
+      // Activation must finish even when nobody dismisses the notification.
+      void vscode.window.showErrorMessage(this.startupError, "Open Settings").then((choice) => {
+        if (choice) void vscode.commands.executeCommand("workbench.action.openSettings", "annox.path");
+      });
       return;
     }
     // Documents opened before the server started.
