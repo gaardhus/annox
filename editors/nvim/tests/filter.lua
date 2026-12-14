@@ -1,4 +1,4 @@
--- `:Annox list` filters by tag, author and creation date, and `:Annox filter` asks for them.
+-- `:Annox list` filters by kind, tag, author, assignee and creation date, and `:Annox filter` asks for them.
 -- Run: ANNOX_BIN=target/debug/annox nvim --headless --clean -l editors/nvim/tests/filter.lua
 
 local here = vim.fs.dirname(debug.getinfo(1, "S").source:sub(2))
@@ -62,6 +62,26 @@ local today = os.date("!%Y-%m-%d")
 check(listed("until=" .. today) == 2, "until today covers the whole day")
 check(listed("until=2000-01-01") == 0, "until the past")
 
+-- A highlight is a comment with no body, and a kind of its own.
+local qflist = require("annox.qflist")
+local function kinds(...)
+  local f = assert(qflist.parse_filter({ ... }))
+  local out = {}
+  for _, a in ipairs({
+    { kind = "comment", body = "note" },
+    { kind = "comment", body = vim.NIL },
+    { kind = "comment" },
+    { kind = "suggestion" },
+  }) do
+    table.insert(out, qflist.matches(f, a))
+  end
+  return out
+end
+check(vim.deep_equal(kinds("kind=comment"), { true, false, false, false }), "comments exclude highlights")
+check(vim.deep_equal(kinds("kind=highlight"), { false, true, true, false }), "highlights have no body")
+check(vim.deep_equal(kinds("kind=suggestion,comment"), { true, false, false, true }), "any of several kinds")
+check(select(2, qflist.parse_filter({ "kind=reply" })):find("isn't a kind"), "unknown kind is refused")
+
 vim.cmd("Annox list since=yesterday")
 check(#errors == 1 and errors[1]:find("isn't a UTC date"), "bad date is refused")
 
@@ -89,11 +109,12 @@ check(#vim.fn.getqflist() == 0, "filter doesn't touch the quickfix list")
 
 local complete = require("annox.qflist").complete_filter
 check(vim.deep_equal(complete("ta"), { "tag=" }), "completes filter keys")
+check(vim.deep_equal(complete("kind=comment,h"), { "kind=comment,highlight" }), "completes kinds")
 check(vim.deep_equal(complete("tag=pr"), { "tag=proof" }), "completes declared tags")
 check(vim.deep_equal(complete("author=urn:test:b"), { "author=urn:test:bob" }), "completes authors")
 check(vim.deep_equal(complete("since="), { "since=" .. today }), "suggests today's date")
 check(
-  vim.deep_equal(complete("", "since=2000-01-01 "), { "tag=", "author=", "assignee=", "until=" }),
+  vim.deep_equal(complete("", "since=2000-01-01 "), { "kind=", "tag=", "author=", "assignee=", "until=" }),
   "a bound is offered once"
 )
 check(vim.deep_equal(complete("since=", "since=2000-01-01 since="), {}), "no second since")

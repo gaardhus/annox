@@ -15,20 +15,40 @@ local lists = {}
 --- Filters of the lists made by `M.list`, by buffer, so a refresh keeps them.
 local filters = {}
 
+--- The kinds `kind=` takes. A highlight is a comment with no body: kept apart
+--- from comments because it's shown and made as one (`:Annox highlight`), as
+--- `annox list --kind highlight` does.
+local KINDS = { comment = true, highlight = true, suggestion = true }
+
+local function kind_of(a)
+  if a.kind == "comment" and (type(a.body) ~= "string" or a.body == "") then
+    return "highlight"
+  end
+  return a.kind
+end
+
 local function is_when(s)
   return s:match("^%d%d%d%d%-%d%d%-%d%d$") ~= nil or s:match("^%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%dZ$") ~= nil
 end
 
---- Parses `key=value` words into a filter: `tag` (repeatable or
---- comma-separated, all required), `author` (id or name, any of),
+--- Parses `key=value` words into a filter: `kind` (`comment`, `highlight`
+--- or `suggestion`, repeatable or comma-separated, any of), `tag` (repeatable
+--- or comma-separated, all required), `author` (id or name, any of),
 --- `assignee` (repeatable or comma-separated, any of: `me`, `none`, a
 --- handle, an author id or a name), `since` and `until` (UTC date or
 --- timestamp). Returns nil and a message if invalid.
 function M.parse_filter(words)
-  local f = { tags = {}, authors = {}, assignees = {} }
+  local f = { kinds = {}, tags = {}, authors = {}, assignees = {} }
   for _, word in ipairs(words) do
     local key, value = word:match("^(%w+)=(.+)$")
-    if key == "tag" then
+    if key == "kind" then
+      for _, k in ipairs(vim.split(value, ",", { trimempty = true })) do
+        if not KINDS[k] then
+          return nil, string.format("%s isn't a kind (use comment, highlight or suggestion)", k)
+        end
+        table.insert(f.kinds, k)
+      end
+    elseif key == "tag" then
       vim.list_extend(f.tags, vim.split(value, ",", { trimempty = true }))
     elseif key == "assignee" then
       vim.list_extend(f.assignees, vim.split(value, ",", { trimempty = true }))
@@ -40,10 +60,10 @@ function M.parse_filter(words)
       end
       f[key] = value
     else
-      return nil, "unknown filter " .. word .. " (use tag=, author=, assignee=, since= or until=)"
+      return nil, "unknown filter " .. word .. " (use kind=, tag=, author=, assignee=, since= or until=)"
     end
   end
-  if #f.tags == 0 and #f.authors == 0 and #f.assignees == 0 and not f.since and not f["until"] then
+  if #f.kinds == 0 and #f.tags == 0 and #f.authors == 0 and #f.assignees == 0 and not f.since and not f["until"] then
     return nil
   end
   -- Handles and `me` are the workspace's, so look them up once, now.
@@ -71,7 +91,7 @@ function M.complete_filter(lead, line)
     if k then
       used[k] = true
       typed[w] = true
-      if k == "tag" or k == "assignee" then
+      if k == "kind" or k == "tag" or k == "assignee" then
         for _, t in ipairs(vim.split(v, ",", { trimempty = true })) do
           typed[k .. "=" .. t] = true
         end
@@ -82,14 +102,14 @@ function M.complete_filter(lead, line)
   local key, value = lead:match("^(%w+)=(.*)$")
   local words = {}
   if not key then
-    for _, k in ipairs({ "tag", "author", "assignee", "since", "until" }) do
+    for _, k in ipairs({ "kind", "tag", "author", "assignee", "since", "until" }) do
       -- A date bound can be given once.
       if not ((k == "since" or k == "until") and used[k]) then
         table.insert(words, k .. "=")
       end
     end
-  elseif key == "tag" or key == "assignee" then
-    -- Tags and assignees are comma-separated, so complete the last one.
+  elseif key == "kind" or key == "tag" or key == "assignee" then
+    -- Kinds, tags and assignees are comma-separated, so complete the last one.
     local done, last = value:match("^(.*,)([^,]*)$")
     local prefix = key .. "=" .. (done or "")
     lead = prefix .. (last or value)
@@ -97,7 +117,8 @@ function M.complete_filter(lead, line)
     for _, t in ipairs(vim.split(done or "", ",", { trimempty = true })) do
       chosen[t] = true
     end
-    local values = key == "tag" and require("annox.relate").declared_tags(bufnr)
+    local values = key == "kind" and { "comment", "highlight", "suggestion" }
+      or key == "tag" and require("annox.relate").declared_tags(bufnr)
       or vim.list_extend({ "me", "none" }, require("annox.assign").handles(bufnr))
     for _, t in ipairs(values) do
       if not chosen[t] and not typed[key .. "=" .. t] then
@@ -136,6 +157,9 @@ end
 function M.matches(f, a)
   local by = a.author or {}
   local created = a.created or ""
+  if #(f.kinds or {}) > 0 and not vim.tbl_contains(f.kinds, kind_of(a)) then
+    return false
+  end
   for _, tag in ipairs(f.tags) do
     if not vim.tbl_contains(a.tags or {}, tag) then
       return false
@@ -266,7 +290,7 @@ end
 --- says what is shown now.
 function M.filter(words)
   local bufnr = vim.api.nvim_get_current_buf()
-  local usage = "use tag=, author=, assignee=, since= or until=, or `clear`"
+  local usage = "use kind=, tag=, author=, assignee=, since= or until=, or `clear`"
   if not words or #words == 0 then
     local text = store.view_filter_text[bufnr]
     if text then
