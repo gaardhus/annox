@@ -643,7 +643,7 @@ impl Filter {
         let tags = state["tags"].as_array();
         let assignees: Vec<&Value> = state["assignees"].as_array().into_iter().flatten().map(|a| &a["id"]).collect();
         let created = state["created"].as_str().unwrap_or_default();
-        self.kind.as_ref().is_none_or(|k| state["kind"] == json!(k))
+        self.kind.as_ref().is_none_or(|k| kind_of(state) == k)
             && self.tag.iter().all(|t| tags.is_some_and(|tags| tags.iter().any(|x| x == t)))
             && (self.author.is_empty() || self.author.iter().any(|a| a == author))
             && (self.assignee.is_empty() || self.assignee.iter().any(|a| assignees.iter().any(|x| *x == a)))
@@ -651,6 +651,16 @@ impl Filter {
             && !self.not_author.iter().any(|a| a == author)
             && self.since.as_ref().is_none_or(|w| w.created_since(created))
             && self.until.as_ref().is_none_or(|w| w.created_until(created))
+    }
+}
+
+/// What `--kind` calls an annotation: a comment with no body is a highlight,
+/// and kept apart from comments because that's how clients show it and how
+/// it's made (`annox highlight`), though the data model has no such kind.
+fn kind_of(state: &Value) -> &str {
+    match state["kind"].as_str().unwrap_or_default() {
+        "comment" if state["body"].as_str().unwrap_or_default().is_empty() => "highlight",
+        kind => kind,
     }
 }
 

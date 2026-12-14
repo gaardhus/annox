@@ -375,8 +375,8 @@ pub struct MoveTo {
 #[derive(clap::Args, Debug, Default)]
 #[command(next_help_heading = "Filters")]
 pub struct Filter {
-    /// Only comments or only suggestions
-    #[arg(long, value_name = "KIND", value_parser = ["comment", "suggestion"])]
+    /// Only comments, only highlights (comments with no body) or only suggestions
+    #[arg(long, value_name = "KIND", value_parser = ["comment", "highlight", "suggestion"])]
     pub(super) kind: Option<String>,
     /// Only these statuses (repeatable or comma-separated) [default: open, or any with --all, --closed or --quote;
     /// any in `report`]

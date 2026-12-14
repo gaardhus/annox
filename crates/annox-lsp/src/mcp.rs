@@ -105,7 +105,7 @@ const TOOLS: &[Tool] = &[
             ("file", "string", false, "Only this file."),
             ("all", "boolean", false, "Include resolved, accepted, rejected, withdrawn and deleted annotations."),
             ("closed", "boolean", false, "Include resolved, accepted, rejected and withdrawn annotations, but not deleted ones."),
-            ("kind", "string", false, "Only `comment` or only `suggestion`."),
+            ("kind", "string", false, "Only `comment`, only `highlight` (a comment with no body) or only `suggestion`."),
             ("status", "string", false, "Only these statuses, comma-separated: open, resolved, accepted, rejected, withdrawn."),
             ("author", "string", false, "Only annotations by this author id."),
             ("not_author", "string", false, "Skip annotations by this author id."),
@@ -134,7 +134,7 @@ const TOOLS: &[Tool] = &[
         params: &[
             ("file", "string", false, "Only this file."),
             ("by", "string", false, "Group by `document` (the default) or `author`; comma-separated to nest, e.g. `author,document`."),
-            ("kind", "string", false, "Only `comment` or only `suggestion`."),
+            ("kind", "string", false, "Only `comment`, only `highlight` (a comment with no body) or only `suggestion`."),
             ("status", "string", false, "Only these statuses, comma-separated: open, resolved, accepted, rejected, withdrawn."),
             ("author", "string", false, "Only threads started by this author id."),
             ("not_author", "string", false, "Skip threads started by this author id."),

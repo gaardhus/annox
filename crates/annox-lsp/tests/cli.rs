@@ -361,6 +361,9 @@ fn list_filters() {
     let s = id(&annox(dir.path(), &["suggest", "paper.md", "--quote", "teh", "--replace", "the"]));
     let args = ["comment", "paper.md", "--quote", "prove", "--body", "x", "--author", "urn:test:user"];
     let theirs = id(&cli::run(&args.map(String::from), dir.path()).unwrap());
+    let h = id(&annox(dir.path(), &["highlight", "paper.md", "--quote", "Section 3"]));
+    assert_eq!(ids(&["list", "--kind", "highlight"]), vec![h.clone()]);
+    annox(dir.path(), &["delete", &h]);
     assert_eq!(ids(&["list", "--kind", "suggestion"]), vec![s.clone()]);
     assert_eq!(ids(&["list", "--kind", "comment"]), sorted(vec![c.clone(), theirs.clone()]));
     assert_eq!(ids(&["list", "--author", "urn:test:agent", "--kind", "comment"]), vec![c.clone()]);
