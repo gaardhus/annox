@@ -29,12 +29,14 @@ import {
 import type { Suggesting } from "./suggesting.ts";
 import type {
   AcceptResult,
+  Author,
   AnnotationSymbol,
   AnnotationView,
   AnnotationsResult,
   CommitResult,
   ConflictEntry,
   HistoryEvent,
+  PeopleResult,
   PublishResult,
   Range,
   RelatedResult,
@@ -70,8 +72,14 @@ export interface Options {
   description?: string;
   /** For link: the other thread, which skips the prompt. */
   target?: string;
-  /** For tag and link: remove the tag or link (true) or add it (false),
-   * instead of toggling it. */
+  /** For assign: who, as a handle, `@handle`, author id or `me`, which
+   * skips the prompt. */
+  person?: string;
+  /** For declaring a person on the way: their handle, which skips the
+   * prompt. */
+  handle?: string;
+  /** For tag, link and assign: remove the tag, link or assignee (true) or
+   * add it (false), instead of toggling it. */
   removed?: boolean;
 }
 
@@ -91,6 +99,20 @@ function options(arg: Arg): Options {
 
 /** The server's error for a tag the workspace hasn't declared (§6.6.4). */
 const UNDECLARED_TAG = 1010;
+
+/** The person among `people` that `who` names: `me`, a handle, `@handle`,
+ * an author id or a name. Returns their handle if declared. */
+function findPerson(people: PeopleResult, who: string): { handle?: string; person: Author } | undefined {
+  const declared = Object.entries(people.declared);
+  if (who === "me" && people.author) {
+    const me = people.author;
+    return { handle: declared.find(([, p]) => p.id === me.id)?.[0], person: me };
+  }
+  const handle = who.replace(/^@/, "");
+  if (people.declared[handle]) return { handle, person: people.declared[handle] };
+  const found = declared.find(([, p]) => p.id === who || p.name === who);
+  return found ? { handle: found[0], person: found[1] } : undefined;
+}
 
 const info = (message: string) => void vscode.window.showInformationMessage(`annox: ${message}`);
 const warn = (message: string) => void vscode.window.showWarningMessage(`annox: ${message}`);
@@ -143,6 +165,7 @@ export class Actions {
       "annox.react": (arg) => this.react(arg),
       "annox.tag": (arg) => this.tag(arg),
       "annox.link": (arg) => this.link(arg),
+      "annox.assign": (arg) => this.assign(arg),
       "annox.related": (arg) => this.related(arg),
       "annox.publish": (arg) => this.publish(arg),
       "annox.publishAll": (arg) => this.publish({ ...options(arg), all: true }),
@@ -693,6 +716,97 @@ export class Actions {
     if (text === undefined) return undefined;
     const params = { textDocument: this.textDocument(uri), tag, description: text.trim() || undefined };
     return (await this.annox.request("annox/declareTag", params)) ? tag : undefined;
+  }
+
+  // Assignees ---------------------------------------------------------------
+
+  /** Assigns the thread or the one under the cursor to someone, or
+   * unassigns someone assigned, picked from the workspace's declared people
+   * unless `person` is given. "Declare someone…" declares one first
+   * (§5.3.2). */
+  private async assign(arg: Arg): Promise<void> {
+    const t = await this.target(arg, () => true, "thread");
+    if (!t) return;
+    const opts = options(arg);
+    const people = await this.annox.request<PeopleResult>("annox/people", { textDocument: this.textDocument(t.uri) });
+    if (!people) return;
+    const assigned = new Set((t.view.assignees ?? []).map((p) => p.id));
+    const me = people.author?.id;
+    let person: Author | undefined;
+    if (opts.person) {
+      const found = findPerson(people, opts.person);
+      // Someone assigned but no longer declared can still be unassigned.
+      const old = (t.view.assignees ?? []).find((p) => p.id === opts.person || p.name === opts.person);
+      if (found?.handle || (old && opts.removed !== false)) {
+        person = found?.handle ? found.person : old;
+      } else {
+        const who = found?.person.name ?? found?.person.id ?? opts.person.replace(/^@/, "");
+        const detail = "Declared people are listed in .annox/annox.json and shared with everyone working on the files.";
+        if (!opts.confirmed && !(await confirm(`${who} isn't declared in this workspace.`, "Declare", detail))) return;
+        const id = found?.person.id ?? (opts.person.includes(":") ? opts.person : undefined);
+        const handle = opts.handle ?? (id ? undefined : opts.person.replace(/^@/, ""));
+        person = await this.declarePerson(t.uri, { handle, id, name: found?.person.name });
+      }
+    } else {
+      const entries = Object.entries(people.declared).sort(([a], [b]) => a.localeCompare(b));
+      const choice = await vscode.window.showQuickPick(
+        [
+          ...entries.map(([handle, p]) => ({
+            label: `@${handle}`,
+            description: [p.name, p.id === me ? "you" : "", assigned.has(p.id) ? "assigned; pick to unassign" : ""]
+              .filter(Boolean)
+              .join(" · "),
+            detail: p.id,
+            person: p as Author | undefined,
+          })),
+          // Assignees no longer declared can still be unassigned.
+          ...(t.view.assignees ?? [])
+            .filter((p) => !entries.some(([, d]) => d.id === p.id))
+            .map((p) => ({ label: p.name ?? p.id, description: "assigned; pick to unassign", detail: p.id, person: p })),
+          { label: "$(add) Declare someone…", description: undefined, detail: undefined, person: undefined },
+        ],
+        { placeHolder: `Assign ${describe(t.view)} to…`, matchOnDescription: true, matchOnDetail: true },
+      );
+      if (!choice) return;
+      person = choice.person ?? (await this.declarePerson(t.uri, {}));
+    }
+    if (!person) return;
+    const removed = opts.removed ?? assigned.has(person.id);
+    await this.annox.request("annox/assign", { annotation: t.view.id, assignee: person.id, removed });
+  }
+
+  /** Declares a person in the workspace of `uri` (§5.3.2), asking for what
+   * isn't given: their handle, then their author id, where none declares the
+   * user, then their name. Returns them, or nothing if cancelled. */
+  private async declarePerson(uri: vscode.Uri, given: { handle?: string; id?: string; name?: string }): Promise<Author | undefined> {
+    const handle = (
+      given.handle ??
+      (await vscode.window.showInputBox({
+        prompt: "Handle to assign them by",
+        placeHolder: "e.g. ada",
+        validateInput: (v) => (/^@?[^\s,@][^\s,]*$/.test(v.trim()) ? undefined : "A handle has no spaces or commas"),
+      }))
+    )
+      ?.trim()
+      .replace(/^@/, "");
+    if (!handle) return undefined;
+    let { id, name } = given;
+    if (id === undefined) {
+      const typed = await vscode.window.showInputBox({
+        prompt: `Author id of @${handle}`,
+        placeHolder: "e.g. mailto:ada@example.org; leave empty for you",
+      });
+      if (typed === undefined) return undefined;
+      id = typed.trim() || undefined;
+      if (id && name === undefined) {
+        const typedName = await vscode.window.showInputBox({ prompt: `Name of @${handle} (optional)` });
+        if (typedName === undefined) return undefined;
+        name = typedName.trim() || undefined;
+      }
+    }
+    const params = { textDocument: this.textDocument(uri), handle, id, name };
+    const result = await this.annox.request<PeopleResult>("annox/declarePerson", params);
+    return result?.declared[handle];
   }
 
   /** Where a thread of `annox/related` or a workspace symbol is, as

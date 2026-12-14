@@ -17,6 +17,7 @@ import {
   linkLine,
   rangeOf,
   tagLine,
+  assigneeLine,
 } from "./store.ts";
 import type { AnnotationView } from "./types.ts";
 
@@ -281,7 +282,7 @@ export class Threads implements vscode.Disposable {
     else if (a.kind === "comment" && !a.tags?.length) lines.push("*(highlight)*");
     const md = markdown(lines.join("\n\n"));
     // Tags are plain text, even when they contain Markdown punctuation.
-    for (const line of [tagLine(a), linkLine(a)]) {
+    for (const line of [tagLine(a), assigneeLine(a), linkLine(a)]) {
       if (!line) continue;
       if (md.value) md.appendMarkdown("\n\n");
       md.appendText(line);

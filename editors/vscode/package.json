@@ -175,6 +175,12 @@
         "icon": "$(link)"
       },
       {
+        "command": "annox.assign",
+        "title": "Assign Thread…",
+        "category": "annox",
+        "icon": "$(person-add)"
+      },
+      {
         "command": "annox.related",
         "title": "Show Linked Threads",
         "category": "annox",
@@ -503,6 +509,10 @@
           "when": "annox.inWorkspace"
         },
         {
+          "command": "annox.assign",
+          "when": "annox.inWorkspace"
+        },
+        {
           "command": "annox.related",
           "when": "annox.inWorkspace"
         },
@@ -636,6 +646,11 @@
           "group": "inline@9"
         },
         {
+          "command": "annox.assign",
+          "when": "commentController == annox && commentThread =~ /^annox / && commentThread !~ /\\bclosed\\b/",
+          "group": "inline@9"
+        },
+        {
           "command": "annox.related",
           "when": "commentController == annox && commentThread =~ /\\blinked\\b/",
           "group": "inline@9"
@@ -756,6 +771,10 @@
         },
         {
           "command": "annox.link",
+          "group": "2_thread@8"
+        },
+        {
+          "command": "annox.assign",
           "group": "2_thread@8"
         },
         {

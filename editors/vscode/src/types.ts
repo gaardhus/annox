@@ -47,6 +47,8 @@ export interface AnnotationView {
   tags?: string[];
   links?: string[];
   linkedFrom?: string[];
+  /** Who is expected to deal with it (§2.5.9). */
+  assignees?: Author[];
   status: string;
   edit?: { replacement: string } | null;
   retargetedBy?: { author?: Author } | null;
@@ -131,6 +133,16 @@ export interface TagsResult {
   declared: Record<string, { description?: string }>;
   /** How many threads have each tag, declared or not. */
   used: Record<string, number>;
+}
+
+/** The result of `annox/people` and `annox/declarePerson` (§5.3.2). */
+export interface PeopleResult {
+  /** The declared people, by handle. */
+  declared: Record<string, Author>;
+  /** How many open threads are assigned to each author id. */
+  assigned: Record<string, number>;
+  /** The session's author: who "me" is. */
+  author?: Author;
 }
 
 /** The result of `annox/related`: the threads linked to one (§2.5.8). A

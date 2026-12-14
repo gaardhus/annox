@@ -60,6 +60,12 @@ export function tagLine(a: AnnotationView): string | undefined {
   return a.tags?.map((tag) => `#${tag}`).join(" ") || undefined;
 }
 
+/** A thread's assignees, as `Assigned to Ada, Bob` (§2.5.9). */
+export function assigneeLine(a: AnnotationView): string | undefined {
+  const names = (a.assignees ?? []).map((p) => p.name ?? p.id);
+  return names.length ? `Assigned to ${names.join(", ")}` : undefined;
+}
+
 /** Concurrent links may be stored on both threads (§2.5.8). */
 export function linkLine(a: AnnotationView): string | undefined {
   const ids = new Set([...(a.links ?? []), ...(a.linkedFrom ?? [])]);
@@ -141,6 +147,10 @@ export function eventActions(events: HistoryEvent[]): string[] {
   return events.map((e) => {
     if (e.type === "tag") return `${e.removed ? "untagged" : "tagged"} ${e.tag}`;
     if (e.type === "link") return `${e.removed ? "unlinked" : "linked"} ${e.target}`;
+    if (e.type === "assign") {
+      const who = e.assignee as { id?: string; name?: string } | undefined;
+      return `${e.removed ? "unassigned" : "assigned"} ${who?.name ?? who?.id ?? "?"}`;
+    }
     const verb =
       e.type === "create"
         ? (created[String(e.kind)] ?? "created")

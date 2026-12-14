@@ -773,6 +773,54 @@ export async function run(): Promise<void> {
     }
   });
 
+  step("assigning a thread from the editor, and seeing who it's assigned to", async () => {
+    await focus();
+    const a = await exec("annox.comment", { range: range(1, "bound"), body: "Who checks this?" });
+    await wait("pushed", () => get(a.id));
+    const ui = vscode.window as unknown as Record<string, unknown>;
+    const saved = { pick: ui.showQuickPick, input: ui.showInputBox };
+    let offered: string[] = [];
+    type Item = vscode.QuickPickItem & { person?: { id: string } };
+    const picking = (keep: (i: Item) => boolean) => {
+      ui.showQuickPick = async (items: Item[]) => {
+        offered = items.map((i) => `${i.label} ${i.description ?? ""}`);
+        return items.find(keep);
+      };
+    };
+    const typing = (answers: string[]) => {
+      ui.showInputBox = async () => answers.shift();
+    };
+    const ids = () => (get(a.id)?.assignees ?? []).map((p) => p.id);
+    try {
+      // Someone new, declared from the menu.
+      picking((i) => i.label.includes("Declare someone"));
+      typing(["bob", "mailto:bob@example.org", "Bob"]);
+      await exec("annox.assign", { annotation: a.id });
+      await wait("bob assigned", () => ids().includes("mailto:bob@example.org"));
+      const config = JSON.parse(fs.readFileSync(path.join(root, ".annox/annox.json"), "utf8"));
+      assert.deepEqual(config.people.bob, { id: "mailto:bob@example.org", name: "Bob" });
+      // appendText writes the line's spaces as &nbsp;.
+      const body = () => (api.threads.threadOf(a.id)?.comments[0].body as vscode.MarkdownString | undefined)?.value;
+      await wait("in the thread", () => body()?.replaceAll("&nbsp;", " ").includes("Assigned to Bob"));
+      await wait("in the sidebar", () =>
+        api.sidebar.state().cards.find((x) => x.id === a.id)?.notes.includes("Assigned to Bob"));
+
+      // `me` before you're declared declares you after confirming.
+      await exec("annox.assign", { annotation: a.id, person: "me", handle: "me-too", confirmed: true });
+      await wait("me assigned", () => ids().length === 2);
+
+      // Picking someone assigned unassigns them.
+      picking((i) => i.label === "@bob");
+      await exec("annox.assign", { annotation: a.id });
+      assert.ok(offered.some((o) => o.startsWith("@bob") && o.includes("pick to unassign")), offered.join(" | "));
+      await wait("bob unassigned", () => !ids().includes("mailto:bob@example.org"));
+      assert.ok(offered.some((o) => o.startsWith("@me-too") && o.includes("you")), offered.join(" | "));
+    } finally {
+      ui.showQuickPick = saved.pick;
+      ui.showInputBox = saved.input;
+    }
+  });
+
   step("initializing a workspace", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "annox-init-"));
     await exec("annox.init", { root: dir, confirm: false });
