@@ -73,7 +73,7 @@ export default function (pi: ExtensionAPI) {
 			process.env.ANNOX_AUTHOR_NAME = "Pi";
 		}
 
-		const child = spawn("annox", ["watch", "--json", "--mention", mention], {
+		const child = spawn("annox", ["watch", "--json", "--mention", mention, "--assigned"], {
 			cwd: ctx.cwd,
 			stdio: ["ignore", "pipe", "pipe"],
 		});

@@ -30,7 +30,7 @@ pi --annox-watch=@pi
 
 Write the flag with `=`: pi reads a separate `@pi` as a file to attach. The footer shows `annox: watching @pi` while it runs.
 
-Then comment `@pi …` in your editor and save. Threads already unread are picked up when the watch starts, and threads the agent wrote in count too, so replying in one of its threads also reaches it.
+Then comment `@pi …` in your editor and save. Threads already unread are picked up when the watch starts, and threads the agent wrote in count too, so replying in one of its threads also reaches it. So do threads assigned to it, once you declare it with `annox people --declare pi --id urn:agent:pi --name Pi`: assign it a thread to hand that thread over.
 
 The agent writes as `urn:agent:pi` ("Pi"), and the watch follows that id, so its own replies never wake it again. Set `ANNOX_AUTHOR` (and `ANNOX_AUTHOR_NAME`) before starting pi to use another id.
 

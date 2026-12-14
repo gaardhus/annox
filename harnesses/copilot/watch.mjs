@@ -29,7 +29,7 @@ export function createWatch(getSession) {
 			const { workspace } = await session.rpc.workspaces.getWorkspace();
 			if (current !== watch) return;
 			if (!workspace?.cwd) return fail("No local workspace for this session.");
-			const child = spawn("annox", ["watch", "--json", "--as", "urn:agent:copilot", "--mention", mention], {
+			const child = spawn("annox", ["watch", "--json", "--as", "urn:agent:copilot", "--mention", mention, "--assigned"], {
 				cwd: workspace.cwd,
 				stdio: ["ignore", "pipe", "pipe"],
 			});

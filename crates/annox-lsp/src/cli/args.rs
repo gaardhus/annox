@@ -337,6 +337,9 @@ pub struct Watch {
     /// (repeatable)
     #[arg(long, value_name = "TEXT")]
     pub mention: Vec<String>,
+    /// Only threads assigned to the reader, or that match --mention or the reader wrote in
+    #[arg(long)]
+    pub assigned: bool,
     /// How long a thread must stay unchanged before it's printed, in milliseconds, so a reply still being
     /// written isn't picked up half done
     #[arg(long, value_name = "MS", default_value_t = 2000)]

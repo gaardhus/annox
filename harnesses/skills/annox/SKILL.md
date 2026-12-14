@@ -109,8 +109,10 @@ annox delete ID / annox restore ID
 If the user asks you to keep an eye on the document, or to answer what they write as they write it, follow the threads addressed to you with `annox watch`, using your identity (see above):
 
 ```sh
-annox watch --mention @claude    # with ANNOX_OUTPUT=json, one JSON line per thread, as `annox list` prints it
+annox watch --mention @claude --assigned   # with ANNOX_OUTPUT=json, one JSON line per thread, as `annox list` prints it
 ```
+
+`--assigned` adds the threads assigned to you, so the user can hand you a thread by assigning it.
 
 Run it with a tool that reports each line as it arrives, such as a monitor or background task, not one that waits for the command to end, since it never does. If you're connected to the `annox` MCP server as a channel, threads arrive as `<channel source="annox">` events instead, and you don't need to run it.
 

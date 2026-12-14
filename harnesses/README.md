@@ -29,7 +29,7 @@ Give your agent its own identity so its comments and unread threads stay separat
 
 ## Live replies
 
-**Only enable live replies in a trusted workspace.** Anyone who can add annotations, including collaborators through Git or a sync hub, can prompt your agent. Replies in threads the agent has joined also reach it without another mention.
+**Only enable live replies in a trusted workspace.** Anyone who can add annotations, including collaborators through Git or a sync hub, can prompt your agent. Replies in threads the agent has joined also reach it without another mention, and so do threads assigned to the agent: once someone declares it with `annox people --declare claude --id urn:agent:claude`, assigning a thread to it hands it over.
 
 ### Claude Code
 
@@ -37,7 +37,7 @@ Register the annox MCP server in your project. Claude Code channels are a resear
 
 ```sh
 claude mcp add annox -- annox mcp --author urn:agent:claude \
-  --name Claude --channel --mention @claude
+  --name Claude --channel --mention @claude --assigned
 claude --dangerously-load-development-channels server:annox
 ```
 

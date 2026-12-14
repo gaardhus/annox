@@ -75,7 +75,7 @@ def watch(name, agent, mention):
 
         launch(
             "annox",
-            ["annox", "watch", "--json", "--as", author, "--mention", mention],
+            ["annox", "watch", "--json", "--as", author, "--mention", mention, "--assigned"],
             subprocess.DEVNULL,
         )
         process = launch(name, agent.command, subprocess.PIPE)

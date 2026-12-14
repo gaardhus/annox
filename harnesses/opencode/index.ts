@@ -52,7 +52,7 @@ export default {
 					stop();
 					if (mention === "off") return;
 
-					const child = spawn("annox", ["watch", "--json", "--mention", mention], {
+					const child = spawn("annox", ["watch", "--json", "--mention", mention, "--assigned"], {
 						cwd: ctx.location.directory,
 						env: { ...process.env, ...identity },
 						stdio: ["ignore", "pipe", "pipe"],

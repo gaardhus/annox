@@ -1129,6 +1129,30 @@ fn people_must_be_declared_to_be_assigned_and_filter_lists() {
 }
 
 #[test]
+fn watch_reports_threads_assigned_to_the_reader() {
+    use std::time::Instant;
+    let dir = setup(DOC);
+    let d = dir.path();
+    let as_user = |args: &[&str]| {
+        let mut args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        args.extend(["--author".into(), "urn:test:user".into()]);
+        cli::run(&args, d).unwrap()
+    };
+    annox(d, &["people", "--declare", "agent", "--id", "urn:test:agent"]);
+    let options =
+        cli::Watch { reader: Some("urn:test:agent".into()), assigned: true, settle: 0, ..cli::Watch::default() };
+    let mut watcher = cli::Watcher::new(options, d).unwrap();
+    let ids = |views: Vec<Value>| views.iter().map(id).collect::<Vec<_>>();
+    assert_eq!(ids(watcher.poll(Instant::now()).unwrap()), Vec::<String>::new());
+    let mine = id(&as_user(&["comment", "paper.md", "--quote", "teh", "--body", "Fix this"]));
+    as_user(&["comment", "paper.md", "--quote", "Section 3", "--body", "Not for the agent"]);
+    assert_eq!(ids(watcher.poll(Instant::now()).unwrap()), Vec::<String>::new(), "unassigned threads aren't");
+    // Being assigned an old thread makes it unread for the agent alone.
+    as_user(&["assign", &mine, "agent"]);
+    assert_eq!(ids(watcher.poll(Instant::now()).unwrap()), vec![mine.clone()]);
+}
+
+#[test]
 fn links_relate_threads_both_ways() {
     let dir = setup(DOC);
     let d = dir.path();

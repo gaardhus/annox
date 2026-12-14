@@ -14,7 +14,8 @@ use super::{author, list, no_workspace, open_file, read_index, reader, Author, F
 const WATCH_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Follows the threads that are unread for a reader (§5.13) and, with
-/// `mention`, addressed to them, and reports each one once it has settled.
+/// `mention` or `assigned`, addressed to them, and reports each one once it
+/// has settled.
 /// A thread is reported again when someone else changes it after that, and
 /// marking it read forgets it.
 pub struct Watcher {
@@ -86,9 +87,14 @@ impl Watcher {
         Ok(out)
     }
 
-    /// Whether a thread mentions any of `mention`, or the reader wrote in it.
+    /// Whether a thread mentions any of `mention`, is assigned to the reader
+    /// with `assigned`, or the reader wrote in it.
     fn is_addressed(&self, view: &Value) -> bool {
-        if self.options.mention.is_empty() {
+        if self.options.mention.is_empty() && !self.options.assigned {
+            return true;
+        }
+        let assignees = view["assignees"].as_array().map(Vec::as_slice).unwrap_or_default();
+        if self.options.assigned && assignees.iter().any(|a| a["id"] == json!(self.reader)) {
             return true;
         }
         let replies = view["replies"].as_array().map(Vec::as_slice).unwrap_or_default();

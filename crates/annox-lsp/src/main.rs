@@ -63,6 +63,9 @@ enum Command {
         /// (repeatable)
         #[arg(long, value_name = "TEXT", requires = "channel")]
         mention: Vec<String>,
+        /// With --channel, only threads assigned to the agent, or that match --mention or it wrote in
+        #[arg(long, requires = "channel")]
+        assigned: bool,
         /// With --channel, how long a thread must stay unchanged before it's pushed, in milliseconds
         #[arg(long, value_name = "MS", default_value_t = 2000, requires = "channel")]
         settle: u64,
@@ -151,10 +154,15 @@ fn main() -> anyhow::Result<()> {
             serve(listener, HubConfig { data, token, verbose })?;
             Ok(())
         }
-        Command::Mcp { root, author, name, channel, mention, settle } => {
+        Command::Mcp { root, author, name, channel, mention, assigned, settle } => {
             let root = root.map_or_else(std::env::current_dir, Ok)?;
-            let channel =
-                channel.then(|| annox_lsp::cli::Watch { file: None, reader: author.clone(), mention, settle });
+            let channel = channel.then(|| annox_lsp::cli::Watch {
+                file: None,
+                reader: author.clone(),
+                mention,
+                assigned,
+                settle,
+            });
             let config = annox_lsp::mcp::Config { root, author, name, channel };
             annox_lsp::mcp::serve(std::io::stdin().lock(), std::io::stdout(), &config)?;
             Ok(())

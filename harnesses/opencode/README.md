@@ -24,7 +24,7 @@ Open an annox workspace in OpenCode. Run `opencode reload` if the command isn't 
 /annox-watch off        stop watching
 ```
 
-Start the watch, then comment `@opencode …` in your editor and save. The first time annox sees this reader in the workspace, it treats existing threads as read. Later starts pick up unread threads, including replies in threads the agent wrote in.
+Start the watch, then comment `@opencode …` in your editor and save. The first time annox sees this reader in the workspace, it treats existing threads as read. Later starts pick up unread threads, including replies in threads the agent wrote in, and threads assigned to the agent's id (see `annox people`).
 
 Only use this in workspaces where you trust everyone who can add annotations, including through git or a sync hub. They can prompt the agent. **Closing the terminal can leave the watch running** on the background server. Run `/annox-watch off` before leaving. Starting another watch at the same OpenCode location replaces the previous one. Archiving, moving or deleting the watching session or unloading the plugin also stops it.
 

@@ -15,6 +15,8 @@ def watch(session):
         "urn:agent:codex",
         "--mention",
         "@codex",
+        # Assigning a thread to the agent hands it over, mention or not.
+        "--assigned",
     ]
     with subprocess.Popen(command, stdout=subprocess.PIPE, encoding="utf-8") as watcher:
         try:
