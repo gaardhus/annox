@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0](https://github.com/gaardhus/annox/compare/v0.20.0...v0.21.0) - 2026-12-14
+
+### Added
+
+- *(cli)* Filter annotations by creation date
+- *(nvim)* Filter the annotation list by tag, author and date
+- *(nvim)* Filter the annotations shown in the document
+- *(core)* Assign threads to declared people
+- Let agents pick up threads assigned to them
+- *(nvim)* Assign threads and filter by assignee
+- *(vscode)* Assign threads to people
+- *(zed)* Add tasks to assign threads
+- *(cli)* List only highlights with --kind highlight
+- *(nvim)* Filter annotations by kind
+
 ## [0.20.0](https://github.com/gaardhus/annox/compare/v0.19.0...v0.20.0) - 2026-12-13
 
 ### Breaking changes
