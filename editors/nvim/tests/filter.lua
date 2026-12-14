@@ -92,7 +92,10 @@ check(vim.deep_equal(complete("ta"), { "tag=" }), "completes filter keys")
 check(vim.deep_equal(complete("tag=pr"), { "tag=proof" }), "completes declared tags")
 check(vim.deep_equal(complete("author=urn:test:b"), { "author=urn:test:bob" }), "completes authors")
 check(vim.deep_equal(complete("since="), { "since=" .. today }), "suggests today's date")
-check(vim.deep_equal(complete("", "since=2000-01-01 "), { "tag=", "author=", "until=" }), "a bound is offered once")
+check(
+  vim.deep_equal(complete("", "since=2000-01-01 "), { "tag=", "author=", "assignee=", "until=" }),
+  "a bound is offered once"
+)
 check(vim.deep_equal(complete("since=", "since=2000-01-01 since="), {}), "no second since")
 check(
   vim.deep_equal(complete("author=urn:test:", "author=urn:test:ada author=urn:test:"), { "author=urn:test:bob" }),

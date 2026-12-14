@@ -14,6 +14,7 @@ local highlight = require("annox.highlight")
 local orphans = require("annox.orphans")
 local qflist = require("annox.qflist")
 local relate = require("annox.relate")
+local assign = require("annox.assign")
 local render = require("annox.render")
 local store = require("annox.store")
 local suggest_mode = require("annox.suggest_mode")
@@ -72,6 +73,7 @@ M.restore = actions.restore
 M.react = actions.react
 M.tag = relate.tag
 M.link = relate.link
+M.assign = assign.assign
 M.related = relate.related
 M.approve = actions.approve
 M.revert = actions.revert
@@ -345,6 +347,9 @@ local subcommands = {
   link = function(o)
     M.link({ removed = o.bang })
   end,
+  assign = function(o)
+    M.assign({ person = o.fargs[2], removed = o.bang })
+  end,
   related = function()
     M.related()
   end,
@@ -472,6 +477,10 @@ function M.setup(opts)
           or args[2] == "read" and { "all" }
           or args[2] == "view" and vim.tbl_keys(views)
           or args[2] == "tag" and #args <= 3 and relate.declared_tags(vim.api.nvim_get_current_buf())
+          or args[2] == "assign" and #args <= 3 and vim.list_extend(
+            { "me" },
+            assign.handles(vim.api.nvim_get_current_buf())
+          )
           or {}
       end
       return vim.tbl_filter(function(w)

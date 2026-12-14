@@ -214,6 +214,10 @@ local function thread_lines(a, bufnr)
     -- Tags are plain text even inside the Markdown float.
     table.insert(lines, (tags:gsub("([\\`*_{}%[%]()<>~])", "\\%1")))
   end
+  local assignees = require("annox.assign").line(a)
+  if assignees then
+    table.insert(lines, (("Assigned to " .. assignees):gsub("([\\`*_{}%[%]()<>~])", "\\%1")))
+  end
   -- Concurrent links can be stored on both sides.
   local linked = {}
   for _, ids in ipairs({ a.links or {}, a.linkedFrom or {} }) do
@@ -373,7 +377,7 @@ function M.thread(opts)
     vim.b[fbuf].annox_thread_keys = true
     local has_links = #(a.links or {}) + #(a.linkedFrom or {}) > 0
     local footer = (a.kind == "suggestion" and a.status == "open" and " a approve ·" or "")
-      .. " + react · e edit · r reply · t tag · L link ·"
+      .. " + react · e edit · r reply · t tag · A assign · L link ·"
       .. (has_links and " o open linked ·" or "")
       .. " d delete · q close "
     pcall(vim.api.nvim_win_set_config, win, { footer = footer, footer_pos = "right" })
@@ -422,6 +426,9 @@ function M.thread(opts)
     map("t", function()
       require("annox.relate").tag({ annotation = a.id })
     end, "annox: tag the thread")
+    map("A", function()
+      require("annox.assign").assign({ annotation = a.id })
+    end, "annox: assign the thread to someone")
     map("L", function()
       require("annox.relate").link({ annotation = a.id })
     end, "annox: link the thread to another")
@@ -460,6 +467,9 @@ local function event_action(e, replies)
     verb = create_verbs[e.kind] or "created"
   elseif e.type == "tag" then
     verb = (e.removed == true and "untagged " or "tagged ") .. tostring(e.tag)
+  elseif e.type == "assign" then
+    local who = type(e.assignee) == "table" and (e.assignee.name or e.assignee.id) or "?"
+    verb = (e.removed == true and "unassigned " or "assigned ") .. tostring(who)
   elseif e.type == "link" then
     verb = (e.removed == true and "unlinked " or "linked ") .. tostring(e.target)
   elseif e.type == "react" then

@@ -20,14 +20,18 @@ local function is_when(s)
 end
 
 --- Parses `key=value` words into a filter: `tag` (repeatable or
---- comma-separated, all required), `author` (id or name, any of), `since`
---- and `until` (UTC date or timestamp). Returns nil and a message if invalid.
+--- comma-separated, all required), `author` (id or name, any of),
+--- `assignee` (repeatable or comma-separated, any of: `me`, `none`, a
+--- handle, an author id or a name), `since` and `until` (UTC date or
+--- timestamp). Returns nil and a message if invalid.
 function M.parse_filter(words)
-  local f = { tags = {}, authors = {} }
+  local f = { tags = {}, authors = {}, assignees = {} }
   for _, word in ipairs(words) do
     local key, value = word:match("^(%w+)=(.+)$")
     if key == "tag" then
       vim.list_extend(f.tags, vim.split(value, ",", { trimempty = true }))
+    elseif key == "assignee" then
+      vim.list_extend(f.assignees, vim.split(value, ",", { trimempty = true }))
     elseif key == "author" then
       table.insert(f.authors, value)
     elseif key == "since" or key == "until" then
@@ -36,11 +40,15 @@ function M.parse_filter(words)
       end
       f[key] = value
     else
-      return nil, "unknown filter " .. word .. " (use tag=, author=, since= or until=)"
+      return nil, "unknown filter " .. word .. " (use tag=, author=, assignee=, since= or until=)"
     end
   end
-  if #f.tags == 0 and #f.authors == 0 and not f.since and not f["until"] then
+  if #f.tags == 0 and #f.authors == 0 and #f.assignees == 0 and not f.since and not f["until"] then
     return nil
+  end
+  -- Handles and `me` are the workspace's, so look them up once, now.
+  if #f.assignees > 0 then
+    f.people = require("annox.assign").people(vim.api.nvim_get_current_buf()) or {}
   end
   return f
 end
@@ -63,9 +71,9 @@ function M.complete_filter(lead, line)
     if k then
       used[k] = true
       typed[w] = true
-      if k == "tag" then
+      if k == "tag" or k == "assignee" then
         for _, t in ipairs(vim.split(v, ",", { trimempty = true })) do
-          typed["tag=" .. t] = true
+          typed[k .. "=" .. t] = true
         end
       end
     end
@@ -74,23 +82,25 @@ function M.complete_filter(lead, line)
   local key, value = lead:match("^(%w+)=(.*)$")
   local words = {}
   if not key then
-    for _, k in ipairs({ "tag", "author", "since", "until" }) do
+    for _, k in ipairs({ "tag", "author", "assignee", "since", "until" }) do
       -- A date bound can be given once.
       if not ((k == "since" or k == "until") and used[k]) then
         table.insert(words, k .. "=")
       end
     end
-  elseif key == "tag" then
-    -- Tags are comma-separated, so complete the last one.
+  elseif key == "tag" or key == "assignee" then
+    -- Tags and assignees are comma-separated, so complete the last one.
     local done, last = value:match("^(.*,)([^,]*)$")
-    local prefix = "tag=" .. (done or "")
+    local prefix = key .. "=" .. (done or "")
     lead = prefix .. (last or value)
     local chosen = {}
     for _, t in ipairs(vim.split(done or "", ",", { trimempty = true })) do
       chosen[t] = true
     end
-    for _, t in ipairs(require("annox.relate").declared_tags(bufnr)) do
-      if not chosen[t] and not typed["tag=" .. t] then
+    local values = key == "tag" and require("annox.relate").declared_tags(bufnr)
+      or vim.list_extend({ "me", "none" }, require("annox.assign").handles(bufnr))
+    for _, t in ipairs(values) do
+      if not chosen[t] and not typed[key .. "=" .. t] then
         table.insert(words, prefix .. t)
       end
     end
@@ -135,6 +145,26 @@ function M.matches(f, a)
     local ok = false
     for _, who in ipairs(f.authors) do
       ok = ok or who == by.id or who == by.name
+    end
+    if not ok then
+      return false
+    end
+  end
+  if #(f.assignees or {}) > 0 then
+    local assigned = a.assignees or {}
+    local ok = false
+    for _, who in ipairs(f.assignees) do
+      if who == "none" then
+        ok = ok or #assigned == 0
+      else
+        local person
+        if f.people then
+          person = select(2, require("annox.assign").find(f.people, who))
+        end
+        for _, x in ipairs(assigned) do
+          ok = ok or (person and x.id == person.id) or x.id == who or x.name == who
+        end
+      end
     end
     if not ok then
       return false
@@ -236,7 +266,7 @@ end
 --- says what is shown now.
 function M.filter(words)
   local bufnr = vim.api.nvim_get_current_buf()
-  local usage = "use tag=, author=, since= or until=, or `clear`"
+  local usage = "use tag=, author=, assignee=, since= or until=, or `clear`"
   if not words or #words == 0 then
     local text = store.view_filter_text[bufnr]
     if text then
