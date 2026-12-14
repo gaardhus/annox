@@ -87,6 +87,16 @@ def test_tasks():
         task("link threads", f"{highlight['id']}\n-{comment['id']}\n")
         assert json.loads(run("annox", "list", "--json", "--linked", comment["id"])) == []
 
+        # Assignees: someone new is declared on the way, by author id, and
+        # an empty id declares you.
+        task("assign thread", comment["id"] + "\nbob\nmailto:bob@example.org\n")
+        task("assign thread", comment["id"] + "\n@me\n\n")
+        assert comment["id"] in task("assigned to me")
+        [assigned] = json.loads(run("annox", "list", "--json", "--assignee", "bob"))
+        assert [p["id"] for p in assigned["assignees"]] == ["mailto:bob@example.org", "urn:test:zed"]
+        task("assign thread", comment["id"] + "\n-bob\n")
+        assert json.loads(run("annox", "list", "--json", "--assignee", "bob")) == []
+
         listing = task("list annotations")
         for text in [quote, "Answer.", "--new text", "highlighted"]:
             assert text in listing, listing
