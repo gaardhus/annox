@@ -63,6 +63,8 @@ const STYLE = `
   --annox-accent: #6366f1;
   --annox-on-accent: #ffffff;
   --annox-del: #c2410c;
+  /* Removing a tag, assignee or link: red, unlike the orange of deleted text. */
+  --annox-remove: #dc2626;
   --annox-ins: #15803d;
   --annox-radius: 10px;
   display: block;
@@ -80,6 +82,7 @@ const STYLE = `
     --annox-accent: #8b8ff7;
     --annox-on-accent: #12151c;
     --annox-del: #fb923c;
+    --annox-remove: #f87171;
     --annox-ins: #4ade80;
     --annox-comment-line: #facc15;
   }
@@ -177,6 +180,22 @@ ins { color: var(--annox-ins); text-decoration: none; }
 }
 .tag.undeclared { border-style: dashed; }
 .tag.person { color: var(--annox-ink); }
+/* A chip on an open thread gets a × in its corner on hover, which removes it. */
+.chip { position: relative; display: inline-flex; min-width: 0; }
+.chip-x {
+  position: absolute; top: -.4rem; right: -.4rem; width: 1rem; height: 1rem; padding: 0;
+  display: grid; place-items: center; border-radius: 50%; font-size: .7rem; line-height: 1;
+  background: var(--annox-paper); color: var(--annox-muted);
+  opacity: 0; pointer-events: none; transition: opacity .1s;
+}
+.chip:hover .chip-x, .chip:focus-within .chip-x { opacity: 1; pointer-events: auto; }
+.chip-x:hover:not(:disabled) {
+  color: var(--annox-remove);
+  border-color: color-mix(in srgb, var(--annox-remove) 55%, transparent);
+  background: color-mix(in srgb, var(--annox-remove) 14%, var(--annox-paper));
+}
+/* Without hover, as on touch screens, the × is always there. */
+@media (hover: none) { .chip-x { opacity: 1; pointer-events: auto; } }
 .links { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; margin: .45rem 0 0; font-size: .8125rem; color: var(--annox-muted); }
 .link-chip {
   font-size: .75rem; padding: .1rem .45rem; border-radius: 6px; text-align: left;
@@ -548,6 +567,17 @@ class AnnoxDemo extends HTMLElement {
     }
   }
 
+  /** Unlinks threads `id` and `targetId`, even when the other thread is
+   * unavailable, so a link to it can still be removed (§2.4). */
+  #unlink(id, targetId) {
+    const n = this.#notes.find((x) => x.id === id);
+    if (!n) return;
+    if (this.#notes.some((x) => x.id === targetId)) return this.#toggleLink(id, targetId);
+    if ((n.links ?? []).includes(targetId)) {
+      this.#append(id, "link", { target: targetId, removed: true });
+    }
+  }
+
   /** Suggests putting back the text an accepted suggestion replaced (§4.3.4). */
   #revert(id) {
     const n = this.#notes.find((x) => x.id === id);
@@ -875,22 +905,32 @@ class AnnoxDemo extends HTMLElement {
     const addChip = (kind, label) =>
       `<button type="button" class="add-chip" data-action="picker" data-kind="${kind}" aria-pressed="${this.#picker?.id === n.id && this.#picker?.kind === kind}">${label}</button>`;
 
+    // `chip` with a × that runs `action` on `value`, on an open thread.
+    const removable = (chip, action, value, label) =>
+      open
+        ? `<span class="chip">${chip}<button type="button" class="chip-x" data-action="${action}" data-value="${esc(value)}" aria-label="${esc(label)}" title="${esc(label)}">×</button></span>`
+        : chip;
+
     const tags = (n.tags ?? []).map((t) => {
       const declared = t in this.#declaredTags;
       const desc = this.#declaredTags[t]?.description ?? (declared ? "" : "Undeclared tag");
-      return `<span class="tag${declared ? "" : " undeclared"}"${desc ? ` title="${esc(desc)}"` : ""}>#${esc(t)}</span>`;
+      const chip = `<span class="tag${declared ? "" : " undeclared"}"${desc ? ` title="${esc(desc)}"` : ""}>#${esc(t)}</span>`;
+      return removable(chip, "remove-tag", t, `Remove #${t}`);
     });
 
-    const assignees = (n.assignees ?? []).map(
-      (p) => `<span class="tag person" title="Assigned to ${esc(p.id)}">@${esc(p.name ?? p.id)}</span>`,
-    );
+    const assignees = (n.assignees ?? []).map((p) => {
+      const chip = `<span class="tag person" title="Assigned to ${esc(p.id)}">@${esc(p.name ?? p.id)}</span>`;
+      return removable(chip, "remove-assignee", p.id, `Unassign ${p.name ?? p.id}`);
+    });
 
     // Links are stored on one thread and displayed on both (§2.5.8).
     const linkedIds = [...new Set([...(n.links ?? []), ...(n.linkedFrom ?? [])])].sort();
     const links = linkedIds.map((tid) => {
       const other = this.#notes.find((x) => x.id === tid);
-      if (!other) return `<span class="tag undeclared" title="Linked thread ${esc(tid)} is unavailable">↗ unavailable</span>`;
-      return `<button type="button" class="link-chip" data-action="jump" data-target="${esc(tid)}" title="Jump to linked thread">↗ ${esc(this.#noteSummary(other))}</button>`;
+      const chip = other
+        ? `<button type="button" class="link-chip" data-action="jump" data-target="${esc(tid)}" title="Jump to linked thread">↗ ${esc(this.#noteSummary(other))}</button>`
+        : `<span class="tag undeclared" title="Linked thread ${esc(tid)} is unavailable">↗ unavailable</span>`;
+      return removable(chip, "remove-link", tid, "Unlink");
     });
 
     // A suggestion's 👍 is its approval (§2.5.7), shown on the Approve button.
@@ -968,6 +1008,15 @@ class AnnoxDemo extends HTMLElement {
       this.#renderPanel();
     } else if (action?.dataset.action === "toggle-tag" && note) {
       this.#toggleTag(note.dataset.id, action.dataset.tag);
+      this.#changed();
+    } else if (action?.dataset.action === "remove-tag" && note) {
+      this.#toggleTag(note.dataset.id, action.dataset.value);
+      this.#changed();
+    } else if (action?.dataset.action === "remove-assignee" && note) {
+      this.#toggleAssignee(note.dataset.id, { id: action.dataset.value });
+      this.#changed();
+    } else if (action?.dataset.action === "remove-link" && note) {
+      this.#unlink(note.dataset.id, action.dataset.value);
       this.#changed();
     } else if (action?.dataset.action === "toggle-assign" && note) {
       const person = this.#assignable().find((p) => p.id === action.dataset.person);
