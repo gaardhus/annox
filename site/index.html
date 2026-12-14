@@ -103,7 +103,8 @@
             Every change is one immutable JSON event in <code>.annox/</code>.
             Commit it with the document. Merges don't conflict, because nothing
             is ever rewritten. Threads group under declared tags in
-            <code>annox.json</code> and link across files.
+            <code>annox.json</code>, link across files, and are assigned to
+            the people who should deal with them.
           </p>
         </div>
         <div>
@@ -121,10 +122,10 @@
             editors get diagnostics and code actions. The
             <a href="neovim.html">Neovim plugin</a> and the
             <a href="vscode.html">VS Code extension</a> cover the full
-            workflow, including tagging, linking related threads, and
-            publishing linked drafts together. In <a href="zed.html">Zed</a>,
+            workflow, including tagging, assigning, linking related threads,
+            and publishing linked drafts together. In <a href="zed.html">Zed</a>,
             hover to read threads and tags, review suggestions with code
-            actions, or run tasks to tag and link them.
+            actions, or run tasks to tag, assign and link them.
           </p>
         </div>
       </section>
@@ -267,10 +268,12 @@ annox comment paper.md \
 id=$(annox suggest paper.md --json \
   --quote "teh" --replace "the" | jq -r .id)
 
-<span class="comment"># Tag a thread or link it to a related one</span>
+<span class="comment"># Tag a thread, link it to a related one, or assign it</span>
 annox tags --declare typo
 annox tag "$id" typo
 annox link "$id" "$other_id"
+annox people --declare ada --id mailto:ada@example.org
+annox assign "$id" ada
 
 <span class="comment"># Apply the suggestion to the file</span>
 annox accept "$id"</code></pre>
@@ -300,6 +303,7 @@ A good annotation should behave like a pencil mark: it belongs to the document, 
       const ada = { id: "mailto:ada@example.org", name: "Ada Lovelace" };
       const agent = { id: "urn:agent:claude", name: "Claude" };
 
+      demo.people = { ada, claude: agent };
       demo.tags = {
         citation: { description: "Needs a source or reference" },
         clarity: { description: "Wording or structure to tighten" },
@@ -314,6 +318,7 @@ A good annotation should behave like a pencil mark: it belongs to the document, 
           body: "Worth a citation? The note is in his copy of Diophantus.",
           author: ada,
           tags: ["citation"],
+          assignees: [agent],
           replies: [
             {
               author: agent,

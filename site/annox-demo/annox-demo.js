@@ -5,7 +5,8 @@
 //   <annox-demo path="essay.md">Some text to annotate.</annox-demo>
 //
 // Properties: `text`, `annotations` (seed notes, see `seed`), `tags` (declared
-// tags, like `annox.json`), `events` (read only). Attributes: `path`, `author`
+// tags, like `annox.json`), `people` (declared people, likewise), `events`
+// (read only). Attributes: `path`, `author`
 // (your display name). Fires `annoxchange` with `{ text, events }` after every
 // change. Theme it with the `--annox-*` custom properties below.
 
@@ -175,6 +176,7 @@ ins { color: var(--annox-ins); text-decoration: none; }
   border: 1px solid var(--annox-line); background: var(--annox-surface); color: var(--annox-muted);
 }
 .tag.undeclared { border-style: dashed; }
+.tag.person { color: var(--annox-ink); }
 .links { display: flex; gap: .3rem; flex-wrap: wrap; align-items: center; margin: .45rem 0 0; font-size: .8125rem; color: var(--annox-muted); }
 .link-chip {
   font-size: .75rem; padding: .1rem .45rem; border-radius: 6px; text-align: left;
@@ -235,6 +237,7 @@ class AnnoxDemo extends HTMLElement {
   #seed = [];
   #initialTags = {};
   #declaredTags = {};
+  #people = {};
   #events = [];
   #docId = null;
   #notes = []; // derived roots, with replies and resolutions
@@ -277,8 +280,9 @@ class AnnoxDemo extends HTMLElement {
 
   /**
    * Seed notes, created when the demo loads or resets. Each is
-   * `{ key, kind: "comment" | "suggestion", quote, body, replacement, author, tags, links, replies, reactions, status }`,
-   * where `quote` is the text to anchor to, `tags` are tag names, `links` are
+   * `{ key, kind: "comment" | "suggestion", quote, body, replacement, author, tags, links, assignees, replies, reactions, status }`,
+   * where `quote` is the text to anchor to, `tags` are tag names, `assignees`
+   * are Authors, `links` are
    * `key` values of other seed notes, `replies` is `[{ author, body }]`, and
    * `reactions` is `[{ author, reaction }]`. A 👍 on a suggestion approves it.
    */
@@ -306,6 +310,18 @@ class AnnoxDemo extends HTMLElement {
       this.#initialTags = {};
     }
     if (this.#ready) this.reset();
+  }
+
+  /**
+   * Declared people (§5.3.2), as `{ [handle]: { id, name? } }`. You can
+   * always be assigned, declared or not.
+   */
+  get people() {
+    return structuredClone(this.#people);
+  }
+  set people(value) {
+    this.#people = value && typeof value === "object" ? structuredClone(value) : {};
+    if (this.#ready) this.#renderPanel();
   }
 
   async connectedCallback() {
@@ -386,6 +402,8 @@ class AnnoxDemo extends HTMLElement {
         this.#reply(id, r.body, r.author ?? this.you);
       for (const r of s.reactions ?? [])
         this.#append(id, "react", { reaction: r.reaction }, r.author ?? this.you);
+      for (const person of s.assignees ?? [])
+        this.#append(id, "assign", { assignee: person }, author);
       if (s.status) this.#setStatus(id, s.status, author);
     }
     for (const [id, s] of created) {
@@ -492,6 +510,21 @@ class AnnoxDemo extends HTMLElement {
     }
     this.#picker = { id, kind: "tag" };
     return true;
+  }
+
+  /** Assigns thread `id` to `person`, or unassigns them (§2.4, §2.5.9). */
+  #toggleAssignee(id, person) {
+    const n = this.#notes.find((x) => x.id === id);
+    if (!n || !person) return;
+    const has = (n.assignees ?? []).some((p) => p.id === person.id);
+    this.#append(id, "assign", has ? { assignee: person, removed: true } : { assignee: person });
+  }
+
+  /** Everyone who can be assigned: the declared people, and you. */
+  #assignable() {
+    const people = Object.values(this.#people);
+    if (!people.some((p) => p.id === this.you.id)) people.push(this.you);
+    return people;
   }
 
   /** Links or unlinks threads `id` and `targetId` (§2.4, §2.5.8). */
@@ -770,6 +803,17 @@ class AnnoxDemo extends HTMLElement {
         </form>
       </div>`;
     }
+    if (this.#picker?.kind === "assign") {
+      const current = new Set((n.assignees ?? []).map((p) => p.id));
+      const chips = this.#assignable().map((p) => {
+        const label = p.id === this.you.id ? `${p.name ?? p.id} (you)` : (p.name ?? p.id);
+        return `<button type="button" data-action="toggle-assign" data-person="${esc(p.id)}" aria-pressed="${current.has(p.id)}" title="${esc(p.id)}">@${esc(label)}</button>`;
+      });
+      return `<div class="picker">
+        <div class="picker-head"><span>Assign to</span><button type="button" data-action="close-picker">Done</button></div>
+        <div class="picker-list">${chips.join("")}</div>
+      </div>`;
+    }
     const linked = new Set([...(n.links ?? []), ...(n.linkedFrom ?? [])]);
     const others = this.#notes.filter((x) => x.id !== n.id);
     const items = others.map((other) => {
@@ -837,6 +881,10 @@ class AnnoxDemo extends HTMLElement {
       return `<span class="tag${declared ? "" : " undeclared"}"${desc ? ` title="${esc(desc)}"` : ""}>#${esc(t)}</span>`;
     });
 
+    const assignees = (n.assignees ?? []).map(
+      (p) => `<span class="tag person" title="Assigned to ${esc(p.id)}">@${esc(p.name ?? p.id)}</span>`,
+    );
+
     // Links are stored on one thread and displayed on both (§2.5.8).
     const linkedIds = [...new Set([...(n.links ?? []), ...(n.linkedFrom ?? [])])].sort();
     const links = linkedIds.map((tid) => {
@@ -854,7 +902,7 @@ class AnnoxDemo extends HTMLElement {
       <header><strong>${esc(n.author?.name ?? n.author?.id)}</strong> ${suggestion ? (n.reverts ? "suggested a revert" : "suggested") : n.body ? "commented" : "highlighted"} ${n.status === "open" ? state : ""}</header>
       <div class="quote">${target}</div>
       ${n.body ? `<p class="body">${esc(n.body)}</p>` : ""}
-      ${tags.length || open ? `<div class="tags">${tags.join("")}${open ? addChip("tag", "+ tag") : ""}${open && !links.length ? addChip("link", "+ link") : ""}</div>` : ""}
+      ${tags.length || assignees.length || open ? `<div class="tags">${tags.join("")}${open ? addChip("tag", "+ tag") : ""}${assignees.join("")}${open ? addChip("assign", "+ assign") : ""}${open && !links.length ? addChip("link", "+ link") : ""}</div>` : ""}
       ${links.length ? `<div class="links"><span>Linked:</span>${links.join("")}${open ? addChip("link", "+ link") : ""}</div>` : ""}
       ${reactions.length ? `<p class="reactions">${reactions.join(" · ")}</p>` : ""}
       ${n.replies.map((x) => `<div class="reply"><strong>${esc(x.author?.name ?? x.author?.id)}</strong> ${esc(x.body)}</div>`).join("")}
@@ -920,6 +968,10 @@ class AnnoxDemo extends HTMLElement {
       this.#renderPanel();
     } else if (action?.dataset.action === "toggle-tag" && note) {
       this.#toggleTag(note.dataset.id, action.dataset.tag);
+      this.#changed();
+    } else if (action?.dataset.action === "toggle-assign" && note) {
+      const person = this.#assignable().find((p) => p.id === action.dataset.person);
+      this.#toggleAssignee(note.dataset.id, person);
       this.#changed();
     } else if (action?.dataset.action === "toggle-link" && note) {
       this.#toggleLink(note.dataset.id, action.dataset.target);
