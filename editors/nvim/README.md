@@ -77,7 +77,7 @@ Tags sort threads into kinds the workspace declares, such as `question` or `bloc
 | `:Annox history`                          | Show every event of the thread under the cursor.                                                                                                                                                                                                                                         |
 | `:Annox here`                             | Show every annotation on the text under the cursor, or on the selection with `:'<,'>Annox here`, oldest first: resolved, accepted, rejected and withdrawn ones too, with their threads. An accepted suggestion shows on the text it put in.                                              |
 | `:Annox list [filter…]`                   | Put the buffer's annotations in the quickfix list, in document order. It updates as they are accepted, resolved, or moved. Filters are `tag=NAME` (repeatable or comma-separated: all of them), `author=ID_OR_NAME` (repeatable: any of them), and `since=DATE` and `until=DATE`, each a UTC date such as `2026-09-28`, which `until` takes as the whole day, or a timestamp such as `2026-09-28T14:33:00Z`, e.g. `:Annox list tag=proof author=Ada since=2026-09-01`.                                                                                                                                                               |
-| `:Annox filter`                           | Ask for filters, as in `:Annox list`, and list the matching annotations. Meant for a keymap.                                                                                                                                                                                             |
+| `:Annox filter [filter…]`                 | Show only the annotations that match, in the document, hiding the rest (the same filters as `:Annox list`, which only affects the quickfix list). Give them as in `:Annox filter tag=proof`. `:Annox filter clear` shows everything again. Without any, it warns, or tells you the filter in effect. Press `<Tab>` to complete keys, declared tags, authors and dates, here and in `:Annox list`. |
 | `:Annox unread` | Put every thread others changed since you last read it in the quickfix list, across the workspace, open files or not: new comments and suggestions, replies, edits, and status changes. Opening a thread with `:Annox thread` marks it read (set `mark_read_on_open = false` to stop that), and so does writing to it. |
 | `:Annox read` / `:Annox read all` | Mark the unread thread under the cursor read, or every thread in the workspace. |
 | `:Annox commit`                           | Commit the workspace's annotation files to git, and nothing else. It shows how many there are and asks you to confirm or edit the message, which summarizes them. It doesn't push.                                                                                                       |
@@ -90,7 +90,6 @@ vim.keymap.set("x", "<leader>ah", ":Annox highlight<cr>")
 vim.keymap.set("x", "<leader>as", ":Annox suggest<cr>")
 vim.keymap.set("n", "<leader>at", "<cmd>Annox thread<cr>")
 vim.keymap.set("n", "<leader>ar", "<cmd>Annox reply<cr>")
-vim.keymap.set("n", "<leader>aL", "<cmd>Annox filter<cr>")
 vim.keymap.set("n", "<leader>aa", "<cmd>Annox accept<cr>")
 vim.keymap.set("x", "<leader>aa", ":Annox accept<cr>")
 ```
@@ -129,7 +128,6 @@ return {
       { "<leader>ao", "<cmd>Annox reopen<cr>", desc = "Reopen thread" },
       { "<leader>ap", "<cmd>Annox publish<cr>", desc = "Publish draft" },
       { "<leader>al", "<cmd>Annox list<cr>", desc = "List in quickfix" },
-      { "<leader>aL", "<cmd>Annox filter<cr>", desc = "Filter and list in quickfix" },
       { "<leader>aH", "<cmd>Annox history<cr>", desc = "History" },
       { "<leader>aO", "<cmd>Annox orphans<cr>", desc = "Orphans" },
       { "<leader>aC", "<cmd>Annox conflicts<cr>", desc = "Resolve conflicts" },

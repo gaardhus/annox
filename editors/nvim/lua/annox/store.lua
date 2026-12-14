@@ -63,6 +63,11 @@ M.buffer_view = {}
 --- `:Annox view`.
 M.flipped = {}
 
+--- The filter of what `:Annox filter` shows in a buffer (see
+--- `qflist.parse_filter`), and the text it was typed as, by buffer.
+M.view_filter = {}
+M.view_filter_text = {}
+
 --- Suggestion mode state per buffer (see suggest_mode.lua).
 M.suggesting = {}
 

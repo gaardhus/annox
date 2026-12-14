@@ -65,11 +65,43 @@ check(listed("until=2000-01-01") == 0, "until the past")
 vim.cmd("Annox list since=yesterday")
 check(#errors == 1 and errors[1]:find("isn't a UTC date"), "bad date is refused")
 
-vim.ui.input = function(_, on_confirm)
-  on_confirm("tag=proof")
+-- `:Annox filter` hides what doesn't match, rather than listing it.
+local ns = vim.api.nvim_get_namespaces().annox
+local function drawn()
+  local n = 0
+  for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, ns, 0, -1, { details = true })) do
+    n = n + (m[4].sign_text and 1 or 0)
+  end
+  return n
 end
+check(drawn() == 2, "both annotations are drawn")
+infos, errors = {}, {}
 vim.cmd("Annox filter")
-check(#vim.fn.getqflist() == 1, "filter prompt lists the match")
+check(drawn() == 2, "no filter hides nothing")
+check(#infos == 1 and infos[1]:find("no filter given") and not errors[1], "no filter is only a warning")
+vim.cmd("Annox filter author=urn:test:bob")
+check(drawn() == 1, "filter hides what doesn't match")
+vim.cmd("Annox filter tag=proof author=urn:test:bob")
+check(drawn() == 0, "filters combine")
+vim.cmd("Annox filter clear")
+check(drawn() == 2, "clear shows everything")
+check(#vim.fn.getqflist() == 0, "filter doesn't touch the quickfix list")
+
+local complete = require("annox.qflist").complete_filter
+check(vim.deep_equal(complete("ta"), { "tag=" }), "completes filter keys")
+check(vim.deep_equal(complete("tag=pr"), { "tag=proof" }), "completes declared tags")
+check(vim.deep_equal(complete("author=urn:test:b"), { "author=urn:test:bob" }), "completes authors")
+check(vim.deep_equal(complete("since="), { "since=" .. today }), "suggests today's date")
+check(vim.deep_equal(complete("", "since=2000-01-01 "), { "tag=", "author=", "until=" }), "a bound is offered once")
+check(vim.deep_equal(complete("since=", "since=2000-01-01 since="), {}), "no second since")
+check(
+  vim.deep_equal(complete("author=urn:test:", "author=urn:test:ada author=urn:test:"), { "author=urn:test:bob" }),
+  "typed authors are skipped"
+)
+check(vim.deep_equal(complete("tag=proof,", "tag=proof,"), {}), "chosen tags are skipped")
+check(vim.deep_equal(vim.fn.getcompletion("Annox list ta", "cmdline"), { "tag=" }), ":Annox list completes filters")
+check(vim.deep_equal(vim.fn.getcompletion("Annox filter ta", "cmdline"), { "tag=" }), ":Annox filter completes filters")
+check(vim.tbl_contains(vim.fn.getcompletion("Annox filter c", "cmdline"), "clear"), ":Annox filter completes clear")
 
 print("annox nvim filter: OK")
 vim.cmd.qall({ bang = true })

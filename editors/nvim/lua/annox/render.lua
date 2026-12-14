@@ -123,11 +123,24 @@ function M.render(bufnr)
   end
   local enc = client.offset_encoding
   local line_count = vim.api.nvim_buf_line_count(bufnr)
+  -- What `:Annox filter` hides is not drawn, nor counted.
+  local annotations = state.annotations
+  local view_filter = store.view_filter[bufnr]
+  if view_filter then
+    annotations = vim.tbl_filter(function(a)
+      return require("annox.qflist").matches(view_filter, a)
+    end, annotations)
+  end
   -- Orphaned annotations have no place in the text, so they are reported as
   -- diagnostics (§3.7.3): a warning on the first line, and a hint where each
   -- one probably went (§3.7.4), which also gets a dashed underline.
   local diagnostics = {}
-  local orphans = M.orphan_count(bufnr)
+  local orphans = 0
+  for _, a in ipairs(annotations) do
+    if a.resolution and a.resolution.state == "orphaned" then
+      orphans = orphans + 1
+    end
+  end
   if orphans > 0 then
     table.insert(diagnostics, {
       lnum = 0,
@@ -141,7 +154,7 @@ function M.render(bufnr)
       ),
     })
   end
-  for _, a in ipairs(state.annotations) do
+  for _, a in ipairs(annotations) do
     local s = a.resolution and a.resolution.suggested
     if s and s.range.start.line < line_count then
       local label = a.kind == "suggestion" and ("→ " .. (a.edit and a.edit.replacement or ""))
@@ -170,7 +183,7 @@ function M.render(bufnr)
     end
   end
   vim.diagnostic.set(orphan_ns, bufnr, diagnostics)
-  for _, a in ipairs(state.annotations) do
+  for _, a in ipairs(annotations) do
     local r = a.resolution and a.resolution.range
     if r and r.start.line < line_count then
       local group = highlight_group(a)

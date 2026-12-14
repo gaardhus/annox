@@ -376,8 +376,8 @@ local subcommands = {
     end
     M.list({ filter = filter })
   end,
-  filter = function()
-    M.filter()
+  filter = function(o)
+    M.filter(vim.list_slice(o.fargs, 2))
   end,
   unread = function()
     M.unread()
@@ -459,6 +459,14 @@ function M.setup(opts)
     complete = function(lead, line)
       local args = vim.split(line, "%s+", { trimempty = true })
       local words = vim.tbl_keys(subcommands)
+      if #args >= 2 and (args[2] == "list" or args[2] == "filter") and (#args > 2 or line:match("%s$")) then
+        local rest = line:gsub("^%S+%s+%S+%s*", "")
+        local found = qflist.complete_filter(lead, rest)
+        if args[2] == "filter" and rest == lead and vim.startswith("clear", lead) then
+          table.insert(found, "clear")
+        end
+        return found
+      end
       if #args > 2 or (#args == 2 and line:match("%s$")) then
         words = args[2] == "overlay" and { "on", "off" }
           or args[2] == "read" and { "all" }

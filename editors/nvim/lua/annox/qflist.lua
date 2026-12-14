@@ -45,7 +45,85 @@ function M.parse_filter(words)
   return f
 end
 
-local function matches(f, a)
+--- Completions for the word `lead` being typed as a filter: the keys, then
+--- the declared tags, the authors of this buffer's annotations, or the dates
+--- they were created on (and today). `line` is everything typed so far, so
+--- that what is already there isn't offered again. Also the `completion` of
+--- the `:Annox filter` prompt.
+function M.complete_filter(lead, line)
+  local bufnr = vim.api.nvim_get_current_buf()
+  local before = vim.split(line or "", "%s+", { trimempty = true })
+  -- The word being typed is the last one, unless the line ends in a space.
+  if (line or ""):match("%S$") then
+    table.remove(before)
+  end
+  local used, typed = {}, {}
+  for _, w in ipairs(before) do
+    local k, v = w:match("^(%w+)=(.*)$")
+    if k then
+      used[k] = true
+      typed[w] = true
+      if k == "tag" then
+        for _, t in ipairs(vim.split(v, ",", { trimempty = true })) do
+          typed["tag=" .. t] = true
+        end
+      end
+    end
+  end
+  local annotations = (store.state[bufnr] or {}).annotations or {}
+  local key, value = lead:match("^(%w+)=(.*)$")
+  local words = {}
+  if not key then
+    for _, k in ipairs({ "tag", "author", "since", "until" }) do
+      -- A date bound can be given once.
+      if not ((k == "since" or k == "until") and used[k]) then
+        table.insert(words, k .. "=")
+      end
+    end
+  elseif key == "tag" then
+    -- Tags are comma-separated, so complete the last one.
+    local done, last = value:match("^(.*,)([^,]*)$")
+    local prefix = "tag=" .. (done or "")
+    lead = prefix .. (last or value)
+    local chosen = {}
+    for _, t in ipairs(vim.split(done or "", ",", { trimempty = true })) do
+      chosen[t] = true
+    end
+    for _, t in ipairs(require("annox.relate").declared_tags(bufnr)) do
+      if not chosen[t] and not typed["tag=" .. t] then
+        table.insert(words, prefix .. t)
+      end
+    end
+  elseif key == "author" then
+    local seen = {}
+    for _, a in ipairs(annotations) do
+      for _, who in ipairs({ a.author and a.author.id, a.author and a.author.name }) do
+        local w = who and "author=" .. who
+        if w and not seen[w] and not typed[w] then
+          seen[w] = true
+          table.insert(words, w)
+        end
+      end
+    end
+    table.sort(words)
+  elseif (key == "since" or key == "until") and not used[key] then
+    local days = { [os.date("!%Y-%m-%d")] = true }
+    for _, a in ipairs(annotations) do
+      if a.created then
+        days[a.created:sub(1, 10)] = true
+      end
+    end
+    for day in pairs(days) do
+      table.insert(words, key .. "=" .. day)
+    end
+    table.sort(words)
+  end
+  return vim.tbl_filter(function(w)
+    return vim.startswith(w, lead)
+  end, words)
+end
+
+function M.matches(f, a)
   local by = a.author or {}
   local created = a.created or ""
   for _, tag in ipairs(f.tags) do
@@ -78,7 +156,7 @@ local function list_items(bufnr)
   local items = {}
   local filter = filters[bufnr]
   for _, a in ipairs((store.state[bufnr] or {}).annotations or {}) do
-    if filter and not matches(filter, a) then
+    if filter and not M.matches(filter, a) then
       goto continue
     end
     local r = a.resolution and a.resolution.range
@@ -153,19 +231,37 @@ function M.list(opts)
   vim.cmd.copen()
 end
 
---- Asks for a filter, e.g. `tag=proof author=Ada since=2026-09-01`, and lists
---- the matching annotations.
-function M.filter()
-  vim.ui.input({ prompt = "Filter (tag= author= since= until=): " }, function(input)
-    if not input or vim.trim(input) == "" then
-      return
+--- Shows only the annotations that match `words` (see `parse_filter`) in the
+--- buffer, or all of them again when the word is `clear`. Without `words` it
+--- says what is shown now.
+function M.filter(words)
+  local bufnr = vim.api.nvim_get_current_buf()
+  local usage = "use tag=, author=, since= or until=, or `clear`"
+  if not words or #words == 0 then
+    local text = store.view_filter_text[bufnr]
+    if text then
+      return vim.notify(string.format("annox: showing only %s (`:Annox filter clear` to show all)", text))
     end
-    local filter, err = M.parse_filter(vim.split(vim.trim(input), "%s+"))
-    if err then
-      return vim.notify("annox: " .. err, vim.log.levels.ERROR)
-    end
-    M.list({ filter = filter })
-  end)
+    return vim.notify("annox: no filter given (" .. usage .. ")", vim.log.levels.WARN)
+  end
+  local filter, err
+  if not (#words == 1 and words[1] == "clear") then
+    filter, err = M.parse_filter(words)
+  end
+  if err then
+    return vim.notify("annox: " .. err, vim.log.levels.ERROR)
+  end
+  store.view_filter[bufnr] = filter
+  store.view_filter_text[bufnr] = filter and table.concat(words, " ") or nil
+  require("annox.render").render(bufnr)
+  if not filter then
+    return vim.notify("annox: showing every annotation")
+  end
+  local all = (store.state[bufnr] or {}).annotations or {}
+  local shown = #vim.tbl_filter(function(a)
+    return M.matches(filter, a)
+  end, all)
+  vim.notify(string.format("annox: showing %d of %d annotations (`:Annox filter clear` to show all)", shown, #all))
 end
 
 --- Puts every thread with changes you haven't read (§5.13) in the quickfix
