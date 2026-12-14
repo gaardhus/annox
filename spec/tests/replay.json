@@ -97,6 +97,7 @@
         },
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "resolved",
         "deleted": false,
         "reactions": {},
@@ -212,6 +213,7 @@
         },
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "resolved",
         "deleted": false,
         "reactions": {},
@@ -347,6 +349,7 @@
         },
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "resolved",
         "deleted": false,
         "reactions": {},
@@ -450,6 +453,7 @@
           "important"
         ],
         "links": [],
+        "assignees": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -549,6 +553,7 @@
         "editedBy": null,
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "rejected",
         "edit": {
           "replacement": "we show that"
@@ -659,6 +664,7 @@
         },
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -764,6 +770,7 @@
         },
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -870,6 +877,7 @@
         "editedBy": null,
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -983,6 +991,7 @@
         "editedBy": null,
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -1106,6 +1115,7 @@
         "editedBy": null,
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -1235,6 +1245,7 @@
         "editedBy": null,
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "edit": {
           "replacement": "we show"
@@ -1378,6 +1389,7 @@
         "editedBy": null,
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "edit": {
           "replacement": "we argue"
@@ -1493,6 +1505,7 @@
         "editedBy": null,
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -1625,6 +1638,7 @@
         },
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -1859,6 +1873,7 @@
         "editedBy": null,
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "accepted",
         "edit": {
           "replacement": "we show that"
@@ -1951,6 +1966,7 @@
         "editedBy": null,
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "accepted",
         "edit": {
           "replacement": "we show that"
@@ -2179,6 +2195,7 @@
         },
         "tags": [],
         "links": [],
+        "assignees": [],
         "deleted": false,
         "body": "Is this tight?",
         "editedBy": null,
@@ -2328,6 +2345,7 @@
         },
         "tags": [],
         "links": [],
+        "assignees": [],
         "body": "Is this tight?",
         "editedBy": null,
         "status": "open",
@@ -2509,6 +2527,7 @@
         },
         "tags": [],
         "links": [],
+        "assignees": [],
         "status": "open",
         "edit": {
           "replacement": "we show"
@@ -2808,6 +2827,7 @@
           "typo"
         ],
         "links": [],
+        "assignees": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -2995,6 +3015,7 @@
           "01926d3a-0100-7000-8000-000000000000",
           "01926d3a-0200-7000-8000-000000000000"
         ],
+        "assignees": [],
         "status": "open",
         "deleted": false,
         "reactions": {},
@@ -3107,6 +3128,7 @@
         "links": [
           "01926d3a-0100-7000-8000-000000000000"
         ],
+        "assignees": [],
         "status": "open",
         "deleted": true,
         "reactions": {},
@@ -3250,6 +3272,388 @@
           "body": "Is this tight?",
           "links": [
             "bogus"
+          ]
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "assignees-merge",
+      "description": "Assignees (§2.5.9) merge like tags: `create` starts with Bob, `assign` events add and remove people. Ada unassigns Bob while Carol, concurrently, assigns him again under a new name: the heads of Bob are a removal and an addition, so he stays, with the name the adding head gave him, and nothing conflicts. Carol is assigned and then unassigned. An assignee without an id is invalid and ignored.",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "comment",
+          "target": {
+            "path": "paper.tex",
+            "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+            "selectors": {
+              "position": {
+                "start": 32,
+                "end": 45
+              },
+              "quote": {
+                "exact": "we prove that",
+                "prefix": "\\section{Results}\nIn Section 3, ",
+                "suffix": " the bound is tight for all $n$."
+              }
+            }
+          },
+          "body": "Is this tight?",
+          "assignees": [
+            {
+              "id": "mailto:bob@example.org",
+              "name": "Bob"
+            }
+          ]
+        },
+        {
+          "id": "01926d3a-0002-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "assign",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:02:00Z",
+          "assignee": {
+            "id": "mailto:bob@example.org"
+          },
+          "removed": true
+        },
+        {
+          "id": "01926d3a-0003-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "assign",
+          "author": {
+            "id": "mailto:carol@example.org",
+            "name": "Carol"
+          },
+          "time": "2026-09-28T14:03:00Z",
+          "assignee": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob Builder"
+          }
+        },
+        {
+          "id": "01926d3a-0004-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0002-7000-8000-000000000000",
+            "01926d3a-0003-7000-8000-000000000000"
+          ],
+          "type": "assign",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:04:00Z",
+          "assignee": {
+            "id": "mailto:carol@example.org",
+            "name": "Carol"
+          }
+        },
+        {
+          "id": "01926d3a-0005-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0004-7000-8000-000000000000"
+          ],
+          "type": "assign",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:05:00Z",
+          "assignee": {
+            "id": "mailto:carol@example.org"
+          },
+          "removed": true
+        },
+        {
+          "id": "01926d3a-0006-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0005-7000-8000-000000000000"
+          ],
+          "type": "assign",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:06:00Z",
+          "assignee": {
+            "name": "Nobody"
+          }
+        },
+        {
+          "id": "01926d3a-0007-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0006-7000-8000-000000000000"
+          ],
+          "type": "assign",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:07:00Z",
+          "assignee": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          }
+        }
+      ],
+      "expected": {
+        "id": "01926d3a-0001-7000-8000-000000000000",
+        "kind": "comment",
+        "author": {
+          "id": "mailto:ada@example.org",
+          "name": "Ada Lovelace"
+        },
+        "created": "2026-09-28T14:01:00Z",
+        "target": {
+          "path": "paper.tex",
+          "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+          "selectors": {
+            "position": {
+              "start": 32,
+              "end": 45
+            },
+            "quote": {
+              "exact": "we prove that",
+              "prefix": "\\section{Results}\nIn Section 3, ",
+              "suffix": " the bound is tight for all $n$."
+            }
+          }
+        },
+        "body": "Is this tight?",
+        "editedBy": null,
+        "tags": [],
+        "links": [],
+        "assignees": [
+          {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          {
+            "id": "mailto:bob@example.org",
+            "name": "Bob Builder"
+          }
+        ],
+        "status": "open",
+        "deleted": false,
+        "reactions": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "delete-vs-assign",
+      "description": "An assignment concurrent with a delete is not a delete conflict (§2.5.3), as with tags.",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "comment",
+          "target": {
+            "path": "paper.tex",
+            "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+            "selectors": {
+              "position": {
+                "start": 32,
+                "end": 45
+              },
+              "quote": {
+                "exact": "we prove that",
+                "prefix": "\\section{Results}\nIn Section 3, ",
+                "suffix": " the bound is tight for all $n$."
+              }
+            }
+          },
+          "body": "Is this tight?"
+        },
+        {
+          "id": "01926d3a-0002-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "delete",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:02:00Z"
+        },
+        {
+          "id": "01926d3a-0003-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "assign",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:03:00Z",
+          "assignee": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          }
+        }
+      ],
+      "expected": {
+        "id": "01926d3a-0001-7000-8000-000000000000",
+        "kind": "comment",
+        "author": {
+          "id": "mailto:ada@example.org",
+          "name": "Ada Lovelace"
+        },
+        "created": "2026-09-28T14:01:00Z",
+        "target": {
+          "path": "paper.tex",
+          "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+          "selectors": {
+            "position": {
+              "start": 32,
+              "end": 45
+            },
+            "quote": {
+              "exact": "we prove that",
+              "prefix": "\\section{Results}\nIn Section 3, ",
+              "suffix": " the bound is tight for all $n$."
+            }
+          }
+        },
+        "body": "Is this tight?",
+        "editedBy": null,
+        "tags": [],
+        "links": [],
+        "assignees": [
+          {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          }
+        ],
+        "status": "open",
+        "deleted": true,
+        "reactions": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "assign-on-reply",
+      "description": "`assign` events on a reply are invalid and ignored: replies have no assignees.",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:bob@example.org",
+            "name": "Bob"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "reply",
+          "parent": "01926d3a-ffff-7000-8000-000000000000",
+          "body": "Yes, see Lemma 4."
+        },
+        {
+          "id": "01926d3a-0002-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [
+            "01926d3a-0001-7000-8000-000000000000"
+          ],
+          "type": "assign",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:02:00Z",
+          "assignee": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          }
+        }
+      ],
+      "expected": {
+        "id": "01926d3a-0001-7000-8000-000000000000",
+        "kind": "reply",
+        "author": {
+          "id": "mailto:bob@example.org",
+          "name": "Bob"
+        },
+        "created": "2026-09-28T14:01:00Z",
+        "parent": "01926d3a-ffff-7000-8000-000000000000",
+        "body": "Yes, see Lemma 4.",
+        "editedBy": null,
+        "deleted": false,
+        "reactions": {},
+        "conflicts": {}
+      }
+    },
+    {
+      "name": "invalid-create-assignee",
+      "description": "A `create` whose `assignees` has an entry that isn't an Author is invalid (§2.4), so there is no annotation.",
+      "annotation": "01926d3a-0001-7000-8000-000000000000",
+      "events": [
+        {
+          "id": "01926d3a-0001-7000-8000-000000000000",
+          "annotation": "01926d3a-0001-7000-8000-000000000000",
+          "after": [],
+          "type": "create",
+          "author": {
+            "id": "mailto:ada@example.org",
+            "name": "Ada Lovelace"
+          },
+          "time": "2026-09-28T14:01:00Z",
+          "kind": "comment",
+          "target": {
+            "path": "paper.tex",
+            "version": "sha256:8f0e25291b407e4278747066161c0ea35b1ad97cef708b1c9bf8c6c116c7743c",
+            "selectors": {
+              "position": {
+                "start": 32,
+                "end": 45
+              },
+              "quote": {
+                "exact": "we prove that",
+                "prefix": "\\section{Results}\nIn Section 3, ",
+                "suffix": " the bound is tight for all $n$."
+              }
+            }
+          },
+          "body": "Is this tight?",
+          "assignees": [
+            {
+              "name": "Ada"
+            }
           ]
         }
       ],

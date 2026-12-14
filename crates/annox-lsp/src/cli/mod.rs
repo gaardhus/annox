@@ -100,6 +100,30 @@ pub fn execute(command: Command, cwd: &Path) -> anyhow::Result<Value> {
         }
         Command::Tag { id, tags, remove, author: who } => tag(&id, &tags, remove, &who, &cwd),
         Command::Link { id, target, remove, author: who } => link(&id, &target, remove, &who, &cwd),
+        Command::Assign { id, people, remove, author: who } => assign(&id, &people, remove, &who, &cwd),
+        Command::People { declare, id, name, undeclare } => {
+            let (ws, _) = open_workspace(&cwd)?;
+            if let Some(handle) = &declare {
+                let handle = handle.strip_prefix('@').unwrap_or(handle);
+                // Without --id, declare yourself, with your name unless --name gives one.
+                let mut person = match id {
+                    Some(id) => json!({ "id": id }),
+                    None => author(&Author { author: None, name: None }, &ws)?,
+                };
+                if let Some(name) = name {
+                    person["name"] = json!(name);
+                }
+                ws.declare_person(handle, &person, false)?;
+            }
+            if let Some(handle) = &undeclare {
+                let handle = handle.strip_prefix('@').unwrap_or(handle);
+                if !ws.people().contains_key(handle) {
+                    bail!("{handle} isn't declared");
+                }
+                ws.declare_person(handle, &Value::Null, true)?;
+            }
+            Ok(people_of(&ws, &read_index(&ws)))
+        }
         Command::Tags { declare, description, undeclare } => {
             let (ws, _) = open_workspace(&cwd)?;
             if let Some(tag) = &declare {
@@ -223,6 +247,87 @@ fn tag(id: &str, tags: &[String], remove: bool, who: &Author, cwd: &Path) -> any
         }
     }
     Ok(json!({ "id": id, "tags": tags, "removed": remove, "changed": changed }))
+}
+
+/// The declared people (§5.3.2) that `people` name, by handle, `@handle`
+/// or author id, as the Authors to assign. Fails on the first one that
+/// isn't declared.
+fn declared_people(ws: &Workspace, people: &[String]) -> anyhow::Result<Vec<Value>> {
+    people
+        .iter()
+        .map(|who| match ws.person(who) {
+            Some((_, person)) => Ok(person),
+            None => {
+                let declared = ws.people();
+                let known = if declared.is_empty() {
+                    "no people are declared yet".to_owned()
+                } else {
+                    format!("declared: {}", declared.keys().cloned().collect::<Vec<_>>().join(", "))
+                };
+                let handle = who.strip_prefix('@').unwrap_or(who);
+                let example =
+                    if who.contains(':') { format!("HANDLE --id {who}") } else { format!("{handle} --id ID") };
+                bail!("{who} isn't declared ({known}); declare them with `annox people --declare {example}`")
+            }
+        })
+        .collect()
+}
+
+/// The author ids that `people` name for a filter: a declared person's id,
+/// or an id as given, so threads assigned to someone no longer declared can
+/// still be found. A handle that isn't declared is an error rather than a
+/// filter that silently matches nothing.
+fn person_ids(ws: &Workspace, people: &[String]) -> anyhow::Result<Vec<String>> {
+    people
+        .iter()
+        .map(|who| match ws.person(who) {
+            Some((_, person)) => Ok(person["id"].as_str().unwrap_or_default().to_owned()),
+            None if who.contains(':') => Ok(who.clone()),
+            None => bail!("{who} isn't a declared person or an author id; see `annox people`"),
+        })
+        .collect()
+}
+
+/// The declared people of `ws`, how many open threads that aren't deleted
+/// are assigned to each author id, and the assignees of those threads that
+/// aren't declared, with the names their events gave them.
+fn people_of(ws: &Workspace, index: &Index) -> Value {
+    let mut assigned: std::collections::BTreeMap<String, u64> = Default::default();
+    let mut seen: std::collections::BTreeMap<String, Value> = Default::default();
+    let events: Vec<Event> = index.events.values().map(|(e, _)| e.clone()).collect();
+    let open = |s: &&Value| s["deleted"] == json!(false) && s["status"] == "open";
+    for state in annox_core::replay::derive_all(&events).values().filter(open) {
+        for person in state["assignees"].as_array().into_iter().flatten() {
+            let id = person["id"].as_str().unwrap_or_default().to_owned();
+            *assigned.entry(id.clone()).or_default() += 1;
+            seen.insert(id, person.clone());
+        }
+    }
+    let declared = ws.people();
+    let ids: BTreeSet<&str> = declared.values().filter_map(|p| p["id"].as_str()).collect();
+    let undeclared: Vec<&Value> = seen.iter().filter(|(id, _)| !ids.contains(id.as_str())).map(|(_, p)| p).collect();
+    json!({ "declared": declared, "assigned": assigned, "undeclared": undeclared })
+}
+
+fn assign(id: &str, people: &[String], remove: bool, who: &Author, cwd: &Path) -> anyhow::Result<Value> {
+    let (ws, index) = open_workspace(cwd)?;
+    derived(&index, id)?;
+    // Anyone assigned can be unassigned, declared or not.
+    let people: Vec<Value> = if remove {
+        let ids = person_ids(&ws, people)?;
+        ids.into_iter().map(|id| ws.person(&id).map_or_else(|| json!({ "id": id }), |(_, p)| p)).collect()
+    } else {
+        declared_people(&ws, people)?
+    };
+    let who = author(who, &ws)?;
+    let mut changed = Vec::new();
+    for person in &people {
+        // Each event is written on top of the last, so re-read in between.
+        if ops::assign(&ws, &read_index(&ws), id, person, remove, &who)?.is_some() {
+            changed.push(person);
+        }
+    }
+    Ok(json!({ "id": id, "people": people, "removed": remove, "changed": changed }))
 }
 
 fn link(id: &str, target: &str, remove: bool, who: &Author, cwd: &Path) -> anyhow::Result<Value> {
@@ -404,6 +509,7 @@ fn create(
     let (start, end) = find_quote(&text, at)?;
     let replacement = replacement.map(annox_core::text::normalize);
     check_declared(&ws, &meta.tag)?;
+    let assignees = declared_people(&ws, &meta.assign)?;
     let index = read_index(&ws);
     let new = NewAnnotation {
         kind: if replacement.is_some() { "suggestion" } else { "comment" },
@@ -412,6 +518,7 @@ fn create(
         body,
         tags: &meta.tag,
         links: &meta.link,
+        assignees: &assignees,
         replacement: replacement.as_deref(),
         local: meta.local,
         reverts: None,
@@ -454,6 +561,10 @@ fn list(
     let me = reader(&author(&Author { author: reader_id, name: None }, &ws)?)?;
     if filter.mine || filter.others {
         if filter.mine { &mut filter.author } else { &mut filter.not_author }.push(me.clone());
+    }
+    filter.assignee = person_ids(&ws, &filter.assignee)?;
+    if filter.assigned {
+        filter.assignee.push(me.clone());
     }
     let index = read_index(&ws);
     let events: Vec<Event> = index.events.values().map(|(e, _)| e.clone()).collect();
@@ -530,10 +641,13 @@ impl Filter {
     fn matches_state(&self, state: &Value) -> bool {
         let author = state["author"]["id"].as_str().unwrap_or_default();
         let tags = state["tags"].as_array();
+        let assignees: Vec<&Value> = state["assignees"].as_array().into_iter().flatten().map(|a| &a["id"]).collect();
         let created = state["created"].as_str().unwrap_or_default();
         self.kind.as_ref().is_none_or(|k| state["kind"] == json!(k))
             && self.tag.iter().all(|t| tags.is_some_and(|tags| tags.iter().any(|x| x == t)))
             && (self.author.is_empty() || self.author.iter().any(|a| a == author))
+            && (self.assignee.is_empty() || self.assignee.iter().any(|a| assignees.iter().any(|x| *x == a)))
+            && !(self.unassigned && !assignees.is_empty())
             && !self.not_author.iter().any(|a| a == author)
             && self.since.as_ref().is_none_or(|w| w.created_since(created))
             && self.until.as_ref().is_none_or(|w| w.created_until(created))
@@ -651,6 +765,9 @@ fn item(
     }
     if state["tags"].as_array().is_some_and(|t| !t.is_empty()) {
         view["tags"] = state["tags"].clone();
+    }
+    if state["assignees"].as_array().is_some_and(|a| !a.is_empty()) {
+        view["assignees"] = state["assignees"].clone();
     }
     let linked = index.linked(state);
     if !linked.is_empty() {
@@ -780,6 +897,7 @@ fn revert(id: &str, then_accept: bool, body: Option<&str>, who: &Author, cwd: &P
                 body,
                 tags: &[],
                 links: &[],
+                assignees: &[],
                 replacement: Some(&target.selectors.quote.exact),
                 local: index.events.get(id).is_some_and(|(_, loc)| loc.area == Area::Local),
                 reverts: Some(id),

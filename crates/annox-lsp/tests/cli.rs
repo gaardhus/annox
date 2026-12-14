@@ -18,7 +18,7 @@ fn try_annox(cwd: &Path, args: &[&str]) -> anyhow::Result<Value> {
     let mut args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
     if !matches!(
         args[0].as_str(),
-        "init" | "list" | "show" | "history" | "log" | "report" | "commit" | "blame" | "tags"
+        "init" | "list" | "show" | "history" | "log" | "report" | "commit" | "blame" | "tags" | "people"
     ) {
         args.extend(["--author".into(), "urn:test:agent".into(), "--name".into(), "Agent".into()]);
     }
@@ -1076,6 +1076,56 @@ fn tags_must_be_declared_and_filter_lists() {
     assert!(text(d, &["tags"]).contains("question  1 thread  not declared"), "{}", text(d, &["tags"]));
     let history = annox(d, &["history", &c]);
     assert_eq!(history.as_array().unwrap().iter().filter(|e| e["type"] == "tag").count(), 3);
+}
+
+#[test]
+fn people_must_be_declared_to_be_assigned_and_filter_lists() {
+    let dir = setup(DOC);
+    let d = dir.path();
+    let c = id(&annox(d, &["comment", "paper.md", "--quote", "Section 3", "--body", "Which one?"]));
+    let err = error(d, &["assign", &c, "ada"]);
+    assert!(err.contains("isn't declared (no people are declared yet)") && err.contains("--declare ada --id"), "{err}");
+    assert!(error(d, &["people", "--declare", "two words", "--id", "x:y"]).contains("isn't a handle"));
+
+    let people = annox(d, &["people", "--declare", "ada", "--id", "mailto:ada@example.org", "--name", "Ada"]);
+    assert_eq!(people["declared"]["ada"], serde_json::json!({ "id": "mailto:ada@example.org", "name": "Ada" }));
+    annox(d, &["people", "--declare", "@agent", "--id", "urn:test:agent"]);
+    let a = annox(d, &["assign", &c, "@ada,urn:test:agent"]);
+    assert_eq!(a["changed"].as_array().unwrap().len(), 2);
+    assert_eq!(annox(d, &["assign", &c, "ada"])["changed"], serde_json::json!([]), "already assigned");
+    let s = id(&annox(d, &["suggest", "paper.md", "--quote", "teh", "--replace", "the", "--assign", "ada"]));
+    let u = id(&annox(d, &["comment", "paper.md", "--quote", "tight.\nThe", "--body", "Unowned"]));
+
+    let ids = |args: &[&str]| -> Vec<String> {
+        annox(d, args).as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(ids(&["list", "--assignee", "ada"]), [c.clone(), s.clone()]);
+    assert_eq!(ids(&["list", "--assignee", "mailto:ada@example.org"]), [c.clone(), s.clone()]);
+    // The agent is who list runs as here, so --assigned means it.
+    assert_eq!(ids(&["list", "--assigned", "--as", "urn:test:agent"]), std::slice::from_ref(&c));
+    assert_eq!(ids(&["list", "--unassigned"]), std::slice::from_ref(&u));
+    assert!(error(d, &["list", "--assignee", "nobody"]).contains("isn't a declared person"));
+    assert_eq!(
+        annox(d, &["show", &s])["assignees"],
+        serde_json::json!([{ "id": "mailto:ada@example.org", "name": "Ada" }])
+    );
+    assert!(text(d, &["show", &c]).contains("assigned to Ada, urn:test:agent"), "{}", text(d, &["show", &c]));
+    assert_eq!(annox(d, &["people"])["assigned"]["mailto:ada@example.org"], 2);
+
+    // Resolving keeps the assignees, but people counts only open threads.
+    annox(d, &["status", &s, "rejected"]);
+    assert_eq!(annox(d, &["show", &s])["assignees"].as_array().unwrap().len(), 1);
+    assert_eq!(annox(d, &["people"])["assigned"]["mailto:ada@example.org"], 1);
+
+    annox(d, &["assign", &c, "ada", "--remove"]);
+    assert_eq!(ids(&["list", "--assignee", "ada"]), Vec::<String>::new());
+    // Removing a declaration keeps the assignment, now undeclared.
+    annox(d, &["people", "--undeclare", "agent"]);
+    assert_eq!(annox(d, &["people"])["undeclared"], serde_json::json!([{ "id": "urn:test:agent" }]));
+    assert!(text(d, &["people"]).contains("not declared"), "{}", text(d, &["people"]));
+    let history = annox(d, &["history", &c]);
+    assert_eq!(history.as_array().unwrap().iter().filter(|e| e["type"] == "assign").count(), 3);
+    assert!(text(d, &["history", &c]).contains("unassigned Ada"), "{}", text(d, &["history", &c]));
 }
 
 #[test]

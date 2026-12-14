@@ -1,5 +1,15 @@
 {
   "format": 1,
+  "people": {
+    "claude": {
+      "id": "urn:agent:claude",
+      "name": "Claude"
+    },
+    "sam": {
+      "id": "mailto:sam@example.com",
+      "name": "Sam Reviewer"
+    }
+  },
   "tags": {
     "blameless": {
       "description": "Names a person rather than a gap in the process"

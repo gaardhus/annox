@@ -70,6 +70,8 @@ pub fn of(command: &Command) -> Render {
         Command::React { .. } => Box::new(reacted),
         Command::Tag { .. } => Box::new(tagged),
         Command::Link { .. } => Box::new(linked),
+        Command::Assign { .. } => Box::new(assigned),
+        Command::People { .. } => Box::new(people),
         Command::Tags { .. } => Box::new(tags),
         Command::Read { .. } => Box::new(|v| {
             let n = v["annotations"].as_array().map_or(0, Vec::len) as u64;
@@ -177,6 +179,10 @@ fn thread(t: &Value, width: usize) -> String {
         head.push(paint(style::PENDING, format!("#{tag}")));
     }
     let mut flags = Vec::new();
+    if let Some(people) = t["assignees"].as_array().filter(|a| !a.is_empty()) {
+        let names: Vec<&str> = people.iter().map(name).collect();
+        flags.push(format!("{} {}", paint(style::MUTED, "assigned to"), paint(style::AUTHOR, names.join(", "))));
+    }
     if t["unread"] == json!(true) {
         flags.push(paint(style::ACCENT, "unread"));
     }
@@ -408,6 +414,64 @@ fn tagged(v: &Value) -> String {
         let names: Vec<&str> = unchanged.iter().map(|t| t.as_str()).collect();
         let what = if removed { "doesn't have" } else { "already has" };
         out.push_str(&format!("{} {what} {}\n", id(v), names.join(", ")));
+    }
+    out
+}
+
+/// What `assign` prints.
+fn assigned(v: &Value) -> String {
+    let people =
+        |v: &Value| -> Vec<String> { v.as_array().into_iter().flatten().map(|p| name(p).to_owned()).collect() };
+    let (asked, changed) = (people(&v["people"]), people(&v["changed"]));
+    let unchanged: Vec<&String> = asked.iter().filter(|p| !changed.contains(p)).collect();
+    let removed = v["removed"] == json!(true);
+    let mut out = String::new();
+    if !changed.is_empty() {
+        let verb = if removed { "Unassigned" } else { "Assigned" };
+        out.push_str(&format!("{verb} {}  {}\n", paint(style::AUTHOR, changed.join(", ")), id(v)));
+    }
+    if !unchanged.is_empty() {
+        let names: Vec<&str> = unchanged.iter().map(|p| p.as_str()).collect();
+        let what = if removed { "isn't assigned to" } else { "is already assigned to" };
+        out.push_str(&format!("{} {what} {}\n", id(v), names.join(", ")));
+    }
+    out
+}
+
+/// What `people` prints: each declared person with their id and how many
+/// open threads are assigned to them, then assignees who aren't declared.
+fn people(v: &Value) -> String {
+    let declared = v["declared"].as_object().cloned().unwrap_or_default();
+    let undeclared = v["undeclared"].as_array().cloned().unwrap_or_default();
+    if declared.is_empty() && undeclared.is_empty() {
+        let hint = "no people; declare yourself with `annox people --declare HANDLE`, or someone with --id";
+        return format!("{}\n", paint(style::MUTED, hint));
+    }
+    let count = |person: &Value| {
+        let n = person["id"].as_str().and_then(|id| v["assigned"][id].as_u64()).unwrap_or(0);
+        paint(style::MUTED, format!("{} open", plural(n, "thread")))
+    };
+    let width = declared.keys().map(|h| h.chars().count() + 1).max().unwrap_or(0);
+    let names = declared.values().map(|p| p["name"].as_str().unwrap_or_default().chars().count()).max().unwrap_or(0);
+    let ids = declared.values().map(|p| str(&p["id"]).chars().count()).max().unwrap_or(0);
+    let mut out = String::new();
+    for (handle, person) in &declared {
+        let mut parts = vec![paint(style::AUTHOR, format!("{:width$}", format!("@{handle}")))];
+        if names > 0 {
+            parts.push(format!("{:names$}", person["name"].as_str().unwrap_or_default()));
+        }
+        parts.push(paint(style::MUTED, format!("{:ids$}", str(&person["id"]))));
+        parts.push(count(person));
+        out.push_str(&format!("{}\n", parts.join("  ")));
+    }
+    for person in &undeclared {
+        let parts = [
+            name(person).to_owned(),
+            paint(style::MUTED, str(&person["id"])),
+            count(person),
+            paint(style::PROBLEM, "not declared"),
+        ];
+        out.push_str(&format!("{}\n", parts.join("  ")));
     }
     out
 }
@@ -790,6 +854,14 @@ fn action(event: &Value) -> String {
                 format!("untagged {tag}")
             } else {
                 format!("tagged {tag}")
+            }
+        }
+        ("assign", _) => {
+            let person = name(&event["assignee"]);
+            if event["removed"] == json!(true) {
+                format!("unassigned {person}")
+            } else {
+                format!("assigned {person}")
             }
         }
         ("link", _) => {

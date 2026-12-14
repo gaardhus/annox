@@ -46,12 +46,15 @@ annox list paper.md --lines 10,20    # everything on these lines, closed too
 annox list --tag proof               # threads with these tags (comma-separated: all of them)
 annox list --linked ID               # threads linked to this one
 annox tags                           # the workspace's declared tags, and how many threads have each
+annox list --assigned                # open threads assigned to you
+annox list --assignee ada            # assigned to these people (handles or ids, comma-separated: any); --unassigned
+annox people                         # the workspace's declared people, by handle, and their open threads
 annox blame paper.md -L 10,20        # each line's git commit, and who suggested and accepted the suggestions in it
 ```
 
-`--mine`, `--others` and `--unread` use your identity (see above). Every entry and reply has `unread`: whether it has changes by others you haven't marked read. Your read state is your own: the user's isn't affected by what you read.
+`--mine`, `--others`, `--assigned` and `--unread` use your identity (see above). Every entry and reply has `unread`: whether it has changes by others you haven't marked read. Your read state is your own: the user's isn't affected by what you read.
 
-Each entry has `id`, `path`, `kind` (`comment` or `suggestion`), `status`, `author`, `body` (null for a highlight), `quote` (the text it's attached to, as it reads now), `line`, `resolution`, `editedBy` (who last changed the body and when, or null), and `replies`. Entries with tags have `tags`, and entries linked to other threads have `linked`, their ids. Suggestions also have `replacement` and `applicable`, and `reverts` if they undo an accepted suggestion. Accepted ones have `acceptedBy`, who accepted it and when.
+Each entry has `id`, `path`, `kind` (`comment` or `suggestion`), `status`, `author`, `body` (null for a highlight), `quote` (the text it's attached to, as it reads now), `line`, `resolution`, `editedBy` (who last changed the body and when, or null), and `replies`. Entries with tags have `tags`, entries assigned to people have `assignees` (each with `id` and `name`), and entries linked to other threads have `linked`, their ids. Suggestions also have `replacement` and `applicable`, and `reverts` if they undo an accepted suggestion. Accepted ones have `acceptedBy`, who accepted it and when.
 
 - `resolution: "orphaned"` means the quoted text is gone from the file. Fix it with `reattach` or `retarget` (below), or tell the user. If it has `suggested` (where the text probably went, as `line`, `quote`, and `score`: the share of its words found there), check that the suggested quote is the same passage reworded, then use `--suggested`. When it's unclear, ask the user rather than guessing.
 - `applicable: false` means the suggestion can't be applied as is. Use `retarget` to fix it.
@@ -71,6 +74,7 @@ annox react ID 👍                   # approve a suggestion; --remove takes it 
 annox edit ID --body "…"            # change your own comment
 annox tag ID proof                  # tag a thread; --remove takes it off
 annox link ID OTHER_ID              # two threads about the same thing; --remove unlinks them
+annox assign ID ada                 # who should deal with it; --remove unassigns
 annox retarget ID --quote "new text" --replace "…"   # move a suggestion to new text
 annox reattach ID --quote "new text"                 # move a comment to new text
 annox reattach ID --suggested                        # ...to its suggested location
@@ -81,7 +85,7 @@ annox delete ID / annox restore ID
 - Quotes may span lines. Use real newlines, not `\n`.
 - `--body` is Markdown. Write ≈ or "about" rather than `~`, since two single tildes strike through the text between them.
 - `--local` keeps an annotation private to this machine, as a draft. Use it only if the user asks. Links between drafts and shared threads stay on the draft. To link a new shared thread to a draft, create it first and then use `annox link`.
-- `comment`, `highlight` and `suggest` take `--tag TAG` and `--link ID` (repeatable) to tag or link the new annotation as you make it.
+- `comment`, `highlight` and `suggest` take `--tag TAG`, `--link ID` and `--assign PERSON` (repeatable) to tag, link or assign the new annotation as you make it.
 
 ## How to work
 
@@ -92,9 +96,10 @@ annox delete ID / annox restore ID
 - **Say why** in `--body` whenever the reason isn't obvious from the change.
 - **Use comments for questions and for problems you can't fix yourself.** Use suggestions for concrete replacement text.
 - **Pick up where you left off.** When you come back to a document you've worked on, run `annox list --unread` to find replies to your comments and other changes since. After handling a thread, mark it read with `annox read ID` (replying or changing its status already does). Don't `annox read --all` threads you haven't handled; they'd drop off your list.
-- **Answer review comments in their thread.** When the user asks you to address comments, run `annox list --kind comment --others`, then handle each one. Either make the change (as a suggestion, or as a direct edit if asked) and `reply` saying what you did, or `reply` explaining why not. Resolve a comment (`annox status ID resolved`) only when you've fully addressed it and it's addressed to you.
+- **Answer review comments in their thread.** When the user asks you to address comments, run `annox list --kind comment --others`, then handle each one. If threads are assigned to you, `annox list --assigned` lists them: start there. Either make the change (as a suggestion, or as a direct edit if asked) and `reply` saying what you did, or `reply` explaining why not. Resolve a comment (`annox status ID resolved`) only when you've fully addressed it and it's addressed to you.
 - **Don't accept suggestions unless the user asks you to.** `annox accept ID` writes the change into the file and closes the suggestion for good. If it says the suggestion was relocated, check the text at the reported line before passing `--confirmed`. To undo an accepted suggestion, `annox revert ID` suggests restoring the original text; add `--accept` only if the user asks you to undo it outright.
 - **Relate threads instead of repeating yourself.** When a point you'd make comes up in two places, comment once and `link` the threads, or link yours to the existing thread on the same point. Use a tag for a group of threads, such as everything a restructuring touches. Tags must be declared: use one `annox tags` lists, and if none fits, ask the user before `annox tags --declare`, since the tags are shared with everyone working on the files.
+- **Assign only when asked.** Assign a thread when the user tells you who should handle it, or to yourself when you take one on. Assigning makes the thread unread for that person. People must be declared: use a handle `annox people` lists, and ask the user before `annox people --declare`. Resolving a thread doesn't unassign anyone, so don't unassign when you're done; resolve it, or reply.
 - **Don't commit unless the user asks.** `annox commit` commits the annotation files under `.annox/` and nothing else.
 - **Don't change other people's annotations.** Don't edit, withdraw, or delete them. Reply instead.
 - **Suggestions you make go stale if you then edit the same text yourself.** Finish your direct edits first, or check `annox list --mine --broken` afterwards and retarget what it lists.

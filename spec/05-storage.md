@@ -53,6 +53,7 @@ Document paths (§3.1) are relative to the workspace root.
 - Readers MUST ignore unknown fields in `annox.json`.
 - `sync` optionally names the workspace's sync hub (§7.2).
 - `tags` optionally declares the tags (§2.4) the workspace uses (§5.3.1).
+- `people` optionally declares the people that threads are assigned to (§5.3.2).
 
 ### 5.3.1 Declared tags
 
@@ -70,6 +71,22 @@ Declaring tags keeps one vocabulary, so that the same thing isn't tagged two way
 - Removing a declaration doesn't remove the tag from annotations.
 
 `annox.json` is shared with the workspace's files, for example through version control. A sync hub carries events but not `annox.json` (§7), so a declaration reaches others when they get the workspace's files.
+
+### 5.3.2 Declared people
+
+`people` maps a **handle** to the Author (§2.1) it stands for. A handle is a tag (§2.4) that doesn't start with `@`, so that `@ada` can stand for the person `ada` in a client's input:
+
+```json
+{ "format": 1, "people": { "ada": { "id": "mailto:ada@example.org", "name": "Ada Lovelace" }, "claude": { "id": "urn:agent:claude", "name": "Claude" } } }
+```
+
+Declaring people gives clients a list to assign threads to (§2.4 `assign`), and a short name to type for each.
+
+- A handle names one person, and a person SHOULD have one handle: a tool that declares an id under a new handle removes its old one.
+- A Client SHOULD NOT assign a thread to a person who isn't declared. When the user names one, it SHOULD offer to declare them first, and agents SHOULD ask the user before declaring one.
+- When assigning, a Client writes the declared Author as the `assignee`, so that the name travels with the event to copies without the declaration.
+- Readers accept any assignee in events, declared or not, for the reasons given for tags in §5.3.1. Viewers SHOULD show an assignee's declared name when they have one, and the event's `name` otherwise.
+- The rules for tags apply to rewriting `annox.json` and to removing a declaration: removing one doesn't unassign anyone.
 
 ## 5.4 Event files
 
@@ -216,7 +233,7 @@ Clients MAY track which changes a person hasn't seen yet, so they can point out 
 
 State is kept per **reader**, an author id (§2.7): the identity the tool writes events under. One copy of a workspace can have several readers, such as a person and the agents working for them, and each reader's state is separate.
 
-- An event of an annotation is **unread** by reader *r* if it is valid and not dangling (§2.5.1), its author isn't *r*, it isn't a `reanchor`, a `react` (§2.5.7), a `tag` or a `link` (§2.5.8), and it is neither in *r*'s seen set for the annotation nor an ancestor of an event in that set or of an event by *r*. Ancestry follows `after` links, not ids or times, so events that arrive late, for example from an old branch, are unread whatever their ids.
+- An event of an annotation is **unread** by reader *r* if it is valid and not dangling (§2.5.1), its author isn't *r*, it isn't a `reanchor`, a `react` (§2.5.7), a `tag` or a `link` (§2.5.8), or an `assign` that doesn't add *r* (§2.5.9), and it is neither in *r*'s seen set for the annotation nor an ancestor of an event in that set or of an event by *r*. Ancestry follows `after` links, not ids or times, so events that arrive late, for example from an old branch, are unread whatever their ids.
 - An annotation is unread if it has an unread event. A thread is unread if its root or any of its replies is.
 - **Marking a thread read** adds the current heads of its root and of each reply to the reader's seen sets. Writing an event to a thread, other than a `reanchor`, marks the thread read for its author.
 - **Baseline.** A reader with no entry in the file starts by marking every annotation read, so that existing annotations aren't all unread at once. An entry for a reader with nothing seen is `{ "seen": {} }`.

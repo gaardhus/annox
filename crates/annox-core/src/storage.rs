@@ -147,31 +147,11 @@ impl Workspace {
                 format!("{tag:?} isn't a tag: use no spaces or commas"),
             ));
         }
-        self.check_format()?;
-        // Lock a stable file, since replacing the marker changes its inode.
-        // Hold the lock across the read too, or concurrent declarations can
-        // both succeed while one silently overwrites the other. The lock is
-        // best effort, as for read state: it only guards against two
-        // processes on this copy declaring at once, and a declaration lost
-        // that way shows when the tag is next refused, so a filesystem
-        // without locks mustn't stop anyone from declaring tags.
-        let local = self.root.join(".annox/local");
-        fs::create_dir_all(&local)?;
-        let lock = fs::OpenOptions::new().create(true).write(true).truncate(false).open(local.join("annox.json.lock"));
-        // Released when the file is closed.
-        let _lock = lock.ok().filter(|f| f.lock().is_ok());
-        let path = self.root.join(".annox").join("annox.json");
-        let mut file: Value = serde_json::from_str(&fs::read_to_string(&path)?).map_err(io::Error::other)?;
-        let Some(fields) = file.as_object_mut() else {
-            return Err(io::Error::other(".annox/annox.json isn't a JSON object"));
-        };
-        if !fields.get("tags").is_some_and(Value::is_object) {
-            fields.insert("tags".into(), Value::Object(Default::default()));
-        }
-        let tags = fields["tags"].as_object_mut().expect("just made an object");
-        if removed {
-            tags.remove(tag);
-        } else {
+        self.rewrite_declarations("tags", |tags| {
+            if removed {
+                tags.remove(tag);
+                return;
+            }
             let declaration = tags.entry(tag).or_insert_with(|| Value::Object(Default::default()));
             if !declaration.is_object() {
                 *declaration = Value::Object(Default::default());
@@ -184,7 +164,92 @@ impl Workspace {
                     declaration["description"] = Value::String(description.to_owned());
                 }
             }
+        })
+    }
+
+    /// The people declared in `.annox/annox.json` (§5.3.2), by handle, each
+    /// an Author. Entries whose handle isn't one, or that aren't an Author,
+    /// are left out.
+    pub fn people(&self) -> BTreeMap<String, Value> {
+        let marker = fs::read_to_string(self.root.join(".annox").join("annox.json")).unwrap_or_default();
+        let file: Value = serde_json::from_str(&marker).unwrap_or_default();
+        let declared = file["people"].as_object().into_iter().flatten();
+        declared
+            .filter(|(handle, p)| replay::is_handle(handle) && replay::is_author(p))
+            .map(|(h, p)| (h.clone(), p.clone()))
+            .collect()
+    }
+
+    /// The declared person (§5.3.2) that `who` names, by handle, `@handle`
+    /// or author id, as `(handle, author)`.
+    pub fn person(&self, who: &str) -> Option<(String, Value)> {
+        let people = self.people();
+        let handle = who.strip_prefix('@').unwrap_or(who);
+        if let Some(p) = people.get(handle) {
+            return Some((handle.to_owned(), p.clone()));
         }
+        people.into_iter().find(|(_, p)| p["id"] == who)
+    }
+
+    /// Declares the person `author` under `handle` in `.annox/annox.json`, or
+    /// with `removed` takes the declaration of `handle` away (§5.3.2). A
+    /// handle names one person, and a person has one handle, so declaring
+    /// `author`'s id again under a new handle renames it. Every other field
+    /// of the file is kept.
+    pub fn declare_person(&self, handle: &str, author: &Value, removed: bool) -> io::Result<()> {
+        if !replay::is_handle(handle) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{handle:?} isn't a handle: use no spaces or commas, and don't start it with @"),
+            ));
+        }
+        if !removed && !replay::is_author(author) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "a person needs a non-empty id"));
+        }
+        self.rewrite_declarations("people", |people| {
+            if removed {
+                people.remove(handle);
+                return;
+            }
+            people.retain(|h, p| h == handle || p.get("id") != author.get("id"));
+            let mut person = serde_json::Map::new();
+            person.insert("id".into(), author["id"].clone());
+            if let Some(name) = author.get("name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()) {
+                person.insert("name".into(), Value::String(name.to_owned()));
+            }
+            people.insert(handle.to_owned(), Value::Object(person));
+        })
+    }
+
+    /// Rewrites the object `field` of `.annox/annox.json` with `change`,
+    /// creating it if needed and keeping every other field of the file.
+    fn rewrite_declarations(
+        &self,
+        field: &str,
+        change: impl FnOnce(&mut serde_json::Map<String, Value>),
+    ) -> io::Result<()> {
+        self.check_format()?;
+        // Lock a stable file, since replacing the marker changes its inode.
+        // Hold the lock across the read too, or concurrent declarations can
+        // both succeed while one silently overwrites the other. The lock is
+        // best effort, as for read state: it only guards against two
+        // processes on this copy declaring at once, and a declaration lost
+        // that way shows when it is next refused, so a filesystem without
+        // locks mustn't stop anyone from declaring.
+        let local = self.root.join(".annox/local");
+        fs::create_dir_all(&local)?;
+        let lock = fs::OpenOptions::new().create(true).write(true).truncate(false).open(local.join("annox.json.lock"));
+        // Released when the file is closed.
+        let _lock = lock.ok().filter(|f| f.lock().is_ok());
+        let path = self.root.join(".annox").join("annox.json");
+        let mut file: Value = serde_json::from_str(&fs::read_to_string(&path)?).map_err(io::Error::other)?;
+        let Some(fields) = file.as_object_mut() else {
+            return Err(io::Error::other(".annox/annox.json isn't a JSON object"));
+        };
+        if !fields.get(field).is_some_and(Value::is_object) {
+            fields.insert(field.into(), Value::Object(Default::default()));
+        }
+        change(fields[field].as_object_mut().expect("just made an object"));
         let tmp = local.join("annox.json.tmp");
         let mut json = serde_json::to_string_pretty(&file).map_err(io::Error::other)?;
         json.push('\n');
@@ -528,6 +593,27 @@ mod tests {
             (format!("{folder}/.{ev}.json.tmp"), "{".to_owned()),
         ]);
         assert_eq!(Index::read(&files).unreadable, [format!("{folder}/{ev}.json")]);
+    }
+
+    #[test]
+    fn declares_people_by_handle() {
+        let root = std::env::temp_dir().join(format!("annox-people-{}", crate::new_id()));
+        let ws = Workspace::init(&root).unwrap();
+        ws.declare_tag("typo", None, false).unwrap();
+        let ada = serde_json::json!({ "id": "mailto:ada@example.org", "name": " Ada " });
+        ws.declare_person("ada", &ada, false).unwrap();
+        let declared = serde_json::json!({ "id": "mailto:ada@example.org", "name": "Ada" });
+        assert_eq!(ws.person("@ada"), Some(("ada".into(), declared.clone())));
+        assert_eq!(ws.person("mailto:ada@example.org"), Some(("ada".into(), declared)));
+        // A person has one handle: declaring them again renames them.
+        ws.declare_person("lovelace", &ada, false).unwrap();
+        assert_eq!(ws.people().keys().collect::<Vec<_>>(), ["lovelace"]);
+        assert!(ws.declare_person("@bob", &ada, false).is_err());
+        assert!(ws.declare_person("bob", &serde_json::json!({ "id": "" }), false).is_err());
+        ws.declare_person("lovelace", &Value::Null, true).unwrap();
+        assert!(ws.people().is_empty());
+        assert!(ws.tags().contains_key("typo"), "other declarations are kept");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

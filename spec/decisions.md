@@ -204,7 +204,7 @@ Any user may re-target a suggestion. Clients must show who did it (`retargetedBy
 
 ## D35. Mentions are plain text (2026-09-29)
 
-`@name` in a body is ordinary text. v1 has no structured mentions. See §2.8.
+`@name` in a body is ordinary text. v1 has no structured mentions. See §2.8. *Assigning a thread to someone, which a mention can't express, is structured: see D60.*
 
 **Why:** no schema change and nothing to keep in sync. Structured mentions or a link convention can be added later without breaking anything.
 
@@ -355,3 +355,15 @@ A `link` event on a comment or suggestion relates it to another comment or sugge
 When link history prevents publication (D58), a client can request the complete list of additional drafts, show their files and summaries, and offer to publish the group. Confirmation authorizes only the displayed selection and its local replies. The server rechecks the list on retry (§5.11, §6.6.2).
 
 **Why** — Two drafts can name each other even after a link was removed and added in the opposite direction. Neither can be published first. A file-level action cannot resolve a cycle across files, and automatically adding dependencies could expose private notes. Returning all required drafts lets the user make one decision without opening every document.
+
+## D60. Assignment is structured, a set of people that merges (2026-12-14)
+
+A comment or suggestion has a set of assignees. `assign` events add and remove one person each, and a `create` may start with some. Each assignee is an Author, a field of its own keyed by author id, present if any of its heads adds it, so concurrent assignment never conflicts. An `assign` that adds someone makes the thread unread for that person only. Assignments don't cause delete conflicts, and resolving a thread doesn't unassign anyone. See §2.4, §2.5.9 and §5.13.
+
+**Why:** raised in use, once filtering made "what's left for me" a question people asked. Writing `@ada` in a body was considered, since it needs no schema change and mentions are already plain text (D35). But a mention can't be taken back without editing the body, which may conflict; a highlight has no body to carry one; nothing ties `@ada` to the author id `mailto:ada@example.org`, so filtering would be substring guesswork (as `annox watch --mention` is); and finding a person's threads would mean parsing every body. These are the reasons D56 gave for tags over `#tag`, and assignment is state, not a notification, so they apply in full. A mention says "look at this"; an assignment says "this is yours until it's done". Assignment as a tag convention, `assignee:ada`, was considered: it reuses the tag machinery, but it mixes people into the tag vocabulary and can't carry a name. A single assignee was ruled out because two people assigning a thread at once would conflict, and add-wins was chosen for the reason D56 gives. Assignees are Authors rather than bare ids so that the name travels with the event to copies that lack the declaration, such as a hub's (§7). Making the assignment unread for everyone would turn every triage pass into noise, as tags would (D56), while making it unread for no one would leave the assignee to find out by chance; only the assignee needs to know. Resolution leaves assignees in place, so that "what did Ada handle" stays answerable and history stays simple; filters combine assignee with status for open work. Assigning to an agent's author id is how a person hands a thread to an agent (`annox watch --assigned`).
+
+## D61. People are declared in `annox.json` under handles (2026-12-14)
+
+`annox.json` may declare the workspace's people, each an Author under a handle such as `ada`. Clients assign only declared people, offering to declare one first, and agents ask the user before declaring. Readers accept any assignee in events. See §5.3.2.
+
+**Why:** an author id like `mailto:ada@example.org` is long to type and easy to get wrong, and an assignee nobody recognizes is work nobody does. Listing the authors seen in events was considered, as it needs no configuration, but then no one can be assigned before they have written anything, an agent included. Accepting any id was considered too, but a typo would quietly assign work to no one. Declarations follow tags (D57): workspace configuration in a file version control already merges, accepted on read whatever they say, since a hub carries events but not `annox.json`. A handle gives a short name to type and a target for `@ada` should mentions become structured later; it can't start with `@` so that `@ada` stays unambiguous. A person has one handle, so that a client listing people doesn't offer the same person twice.

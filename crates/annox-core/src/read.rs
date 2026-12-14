@@ -138,7 +138,7 @@ impl ReadState {
             .collect();
         let behind = log.ancestors_of(covering.iter().copied());
         log.events.values().any(|e| {
-            !matches!(e.kind.as_str(), "reanchor" | "react" | "tag" | "link")
+            is_news_for(e, reader)
                 && author_id(e) != Some(reader)
                 && !covering.contains(&e.id.as_str())
                 && !behind.contains(e.id.as_str())
@@ -152,6 +152,21 @@ impl ReadState {
             .filter(|(id, own)| self.is_unread(reader, own, id))
             .map(|(id, _)| id.to_owned())
             .collect()
+    }
+}
+
+/// Whether an event can be unread by `reader` at all (§5.13). Automatic
+/// re-anchoring, reactions, tags and links aren't news to anyone, and an
+/// assignment is news only to the person it assigns: it hands them work,
+/// while telling everyone else would make every triage pass unread.
+fn is_news_for(e: &Event, reader: &str) -> bool {
+    match e.kind.as_str() {
+        "reanchor" | "react" | "tag" | "link" => false,
+        "assign" => {
+            e.field("assignee").and_then(|a| a.get("id")).and_then(Value::as_str) == Some(reader)
+                && e.field("removed").is_none_or(|r| r == &Value::Bool(false))
+        }
+        _ => true,
     }
 }
 
@@ -411,6 +426,25 @@ mod tests {
     }
 
     #[test]
+    fn assignments_are_unread_only_for_the_assignee() {
+        let assign = |id: &str, after: &[&str], who: &str, removed: bool| {
+            let mut e = ev(id, after, "assign", BOB);
+            e.fields.insert("assignee".into(), json!({ "id": who }));
+            if removed {
+                e.fields.insert("removed".into(), json!(true));
+            }
+            e
+        };
+        let to_ada = vec![ev("a", &[], "create", BOB), assign("b", &["a"], ADA, false)];
+        assert!(seen(&["a"]).is_unread(ADA, &to_ada, "a"));
+        assert!(!seen(&["b"]).is_unread(ADA, &to_ada, "a"));
+        let to_carol = vec![ev("a", &[], "create", BOB), assign("b", &["a"], "mailto:carol@example.org", false)];
+        assert!(!seen(&["a"]).is_unread(ADA, &to_carol, "a"));
+        let from_ada = vec![ev("a", &[], "create", BOB), assign("b", &["a"], ADA, true)];
+        assert!(!seen(&["a"]).is_unread(ADA, &from_ada, "a"));
+    }
+
+    #[test]
     fn round_trips_and_merges() {
         let s = seen(&["a"]);
         assert_eq!(ReadState::parse(&s.to_json()), s);
@@ -503,6 +537,7 @@ mod tests {
             body: Some("Hi"),
             tags: &[],
             links: &[],
+            assignees: &[],
             replacement: None,
             local: false,
             reverts: None,

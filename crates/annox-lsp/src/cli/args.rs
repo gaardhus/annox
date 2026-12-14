@@ -156,6 +156,20 @@ pub enum Command {
         #[command(flatten)]
         author: Author,
     },
+    /// Assign a comment or suggestion to people, or unassign them; a person must be declared first (see
+    /// `annox people`)
+    Assign {
+        /// The annotation's id, as printed by `annox list`
+        id: String,
+        /// The people: handles (or @handles) or author ids (or comma-separated)
+        #[arg(required = true, value_delimiter = ',')]
+        people: Vec<String>,
+        /// Unassign them instead
+        #[arg(long)]
+        remove: bool,
+        #[command(flatten)]
+        author: Author,
+    },
     /// Link two threads (comments or suggestions) as related, or unlink them
     Link {
         /// The annotation's id, as printed by `annox list`
@@ -182,6 +196,25 @@ pub enum Command {
         description: Option<String>,
         /// Remove this tag's declaration; annotations keep the tag
         #[arg(long, value_name = "TAG")]
+        undeclare: Option<String>,
+    },
+    /// Print the workspace's declared people and how many open threads are assigned to each, or declare one
+    ///
+    /// People are declared in .annox/annox.json, which is shared with the workspace's files, under a
+    /// handle such as `ada`, so that threads can be assigned to them by handle. Someone with open
+    /// threads assigned who isn't declared is marked as such.
+    People {
+        /// Declare a person under this handle, or rename one when --id is already declared
+        #[arg(long, value_name = "HANDLE", conflicts_with = "undeclare")]
+        declare: Option<String>,
+        /// The person's author id [default: the identity write commands use]
+        #[arg(long, value_name = "ID", requires = "declare")]
+        id: Option<String>,
+        /// The person's display name [default: with --id, none; without, the identity's name]
+        #[arg(long, value_name = "NAME", requires = "declare", allow_hyphen_values = true)]
+        name: Option<String>,
+        /// Remove this handle's declaration; threads stay assigned
+        #[arg(long, value_name = "HANDLE")]
         undeclare: Option<String>,
     },
     /// Set a status: open or resolved (comments), open, rejected or withdrawn (suggestions)
@@ -362,6 +395,15 @@ pub struct Filter {
     /// Only annotations with these tags, all of them (repeatable or comma-separated)
     #[arg(long, value_name = "TAG", value_delimiter = ',')]
     pub(super) tag: Vec<String>,
+    /// Only threads assigned to any of these people: handles or author ids (repeatable or comma-separated)
+    #[arg(long, value_name = "PERSON", value_delimiter = ',')]
+    pub(super) assignee: Vec<String>,
+    /// Only threads assigned to you (the identity write commands use)
+    #[arg(long, conflicts_with = "unassigned")]
+    pub(super) assigned: bool,
+    /// Only threads assigned to no one
+    #[arg(long, conflicts_with = "assignee")]
+    pub(super) unassigned: bool,
     /// Only annotations created on or after this UTC date (YYYY-MM-DD) or timestamp (YYYY-MM-DDTHH:MM:SSZ)
     #[arg(long, value_name = "WHEN")]
     pub(super) since: Option<When>,
@@ -475,6 +517,10 @@ pub struct Meta {
     /// Link it to this comment or suggestion (repeatable or comma-separated)
     #[arg(long, value_name = "ID", value_delimiter = ',')]
     pub(super) link: Vec<String>,
+    /// Assign it to these declared people: handles or author ids (repeatable or comma-separated; see
+    /// `annox people`)
+    #[arg(long, value_name = "PERSON", value_delimiter = ',')]
+    pub(super) assign: Vec<String>,
     /// Keep it in the local area, which isn't shared
     #[arg(long)]
     pub(super) local: bool,

@@ -100,6 +100,7 @@ fn loading() {
             body: Some("hmm"),
             tags: &[],
             links: &[],
+            assignees: &[],
             replacement: None,
             local: false,
             reverts: None,

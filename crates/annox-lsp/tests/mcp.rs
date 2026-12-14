@@ -274,3 +274,41 @@ fn tags_and_links() {
     assert_eq!(listed.as_array().unwrap().len(), 1, "{listed}");
     assert_eq!((&listed[0]["id"], &listed[0]["linked"]), (&b, &json!([a])));
 }
+
+#[test]
+fn people_and_assignees() {
+    let (_dir, config) = setup();
+    let created = exchange(
+        &config,
+        &[
+            call(1, "comment", json!({ "file": "paper.md", "quote": "prove", "body": "How?", "assignees": "ada" })),
+            call(2, "declare_person", json!({ "handle": "ada", "id": "mailto:ada@example.org", "name": "Ada" })),
+            call(3, "declare_person", json!({ "handle": "agent", "id": "urn:test:agent" })),
+            call(4, "list_people", json!({})),
+            call(5, "comment", json!({ "file": "paper.md", "quote": "prove", "body": "How?", "assignees": "ada" })),
+            call(6, "highlight", json!({ "file": "paper.md", "quote": "tight" })),
+        ],
+    );
+    assert_eq!(created[0]["result"]["isError"], true, "undeclared: {}", created[0]);
+    assert!(created[0]["result"]["content"][0]["text"].as_str().unwrap().contains("--declare ada"));
+    // The server's --name is the agent's, not the person's.
+    assert_eq!(output(&created[2])["declared"]["agent"], json!({ "id": "urn:test:agent" }));
+    assert_eq!(output(&created[3])["declared"]["ada"]["name"], "Ada");
+    let (a, b) = (output(&created[4])["id"].clone(), output(&created[5])["id"].clone());
+
+    let responses = exchange(
+        &config,
+        &[
+            call(1, "assign", json!({ "id": b, "people": "agent" })),
+            call(2, "list_annotations", json!({ "assigned": true })),
+            call(3, "list_annotations", json!({ "assignee": "ada" })),
+            call(4, "report", json!({ "unassigned": true })),
+        ],
+    );
+    assert_eq!(output(&responses[0])["changed"].as_array().unwrap().len(), 1);
+    let mine = output(&responses[1]);
+    assert_eq!(mine.as_array().unwrap().iter().map(|t| &t["id"]).collect::<Vec<_>>(), [&b]);
+    let adas = output(&responses[2]);
+    assert_eq!(adas.as_array().unwrap().iter().map(|t| &t["id"]).collect::<Vec<_>>(), [&a]);
+    assert!(responses[3]["result"]["isError"] != true, "{}", responses[3]);
+}

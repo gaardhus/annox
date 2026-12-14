@@ -160,6 +160,15 @@ pub(crate) fn thread_markdown(item: &Item, a: &Analysis) -> String {
     if let Some(tags) = crate::features::tag_line(item) {
         header.push_str(&format!(" · {tags}"));
     }
+    let assignees: Vec<&str> = item.state["assignees"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|a| a["name"].as_str().or(a["id"].as_str()))
+        .collect();
+    if !assignees.is_empty() {
+        header.push_str(&format!(" · assigned to {}", assignees.join(", ")));
+    }
     match a.index.linked(&item.state).len() {
         0 => {}
         1 => header.push_str(" · 1 linked thread"),

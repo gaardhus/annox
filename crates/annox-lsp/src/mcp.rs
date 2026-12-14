@@ -21,6 +21,8 @@ When `suggest` returns a `hint`, the suggestion bundles separate changes: follow
 Read review comments with `list_annotations`, and answer with `reply`, `suggest`, and `set_status`. \
 To relate threads, `link` two of them, or `tag` several with a tag from `list_tags`. \
 Tags must be declared: if none fits, ask the user before calling `declare_tag`. \
+To hand a thread to someone, `assign` it to a person from `list_people`; list what's assigned to you with `assigned`. \
+People must be declared: ask the user before calling `declare_person`. \
 To pick up what others changed since your last session, list with `unread`, and `mark_read` each thread you dealt with. \
 Bodies are Markdown: write ≈ or \"about\" rather than `~`, since two single tildes strike through the text between them.";
 
@@ -84,6 +86,12 @@ const LINKS: (&str, &str, bool, &str) = (
     false,
     "Comma-separated thread ids. To link a new shared thread to a local draft, call link after creation.",
 );
+const ASSIGNEES: (&str, &str, bool, &str) = (
+    "assignees",
+    "string",
+    false,
+    "People to assign it to, comma-separated: handles or author ids. Each must be declared: see list_people.",
+);
 const LOCAL: (&str, &str, bool, &str) =
     ("local", "boolean", false, "Keep the annotation private to this machine, as a draft.");
 
@@ -109,6 +117,9 @@ const TOOLS: &[Tool] = &[
             OCCURRENCE,
             ("lines", "string", false, "Only annotations on these lines of `file` (required), closed ones included as with `quote`: `N`, `N,M`, or `N,` for N to the end."),
             ("tag", "string", false, "Only annotations with these tags, comma-separated: all of them."),
+            ("assignee", "string", false, "Only threads assigned to any of these people, comma-separated: handles or author ids."),
+            ("assigned", "boolean", false, "Only threads assigned to you."),
+            ("unassigned", "boolean", false, "Only threads assigned to no one."),
             ("since", "string", false, "Only annotations created on or after this UTC date (`2026-09-28`) or timestamp (`2026-09-28T14:33:00Z`)."),
             ("until", "string", false, "Only annotations created on or before this UTC date (the whole day) or timestamp."),
             ("linked", "string", false, "Only threads linked to this annotation id, in either direction."),
@@ -131,6 +142,9 @@ const TOOLS: &[Tool] = &[
             ("others", "boolean", false, "Skip threads you started."),
             ("unread", "boolean", false, "Only threads others changed since you last marked them read with mark_read."),
             ("tag", "string", false, "Only threads with these tags, comma-separated: all of them."),
+            ("assignee", "string", false, "Only threads assigned to any of these people, comma-separated: handles or author ids."),
+            ("assigned", "boolean", false, "Only threads assigned to you."),
+            ("unassigned", "boolean", false, "Only threads assigned to no one."),
             ("since", "string", false, "Only threads created on or after this UTC date (`2026-09-28`) or timestamp (`2026-09-28T14:33:00Z`)."),
             ("until", "string", false, "Only threads created on or before this UTC date (the whole day) or timestamp."),
         ],
@@ -157,7 +171,16 @@ const TOOLS: &[Tool] = &[
         command: "comment",
         description: "Comment on a passage of a file.",
         positional: &["file"],
-        params: &[FILE, QUOTE, ("body", "string", true, "The comment, in Markdown."), OCCURRENCE, TAGS, LINKS, LOCAL],
+        params: &[
+            FILE,
+            QUOTE,
+            ("body", "string", true, "The comment, in Markdown."),
+            OCCURRENCE,
+            TAGS,
+            LINKS,
+            ASSIGNEES,
+            LOCAL,
+        ],
         read_only: false,
     },
     Tool {
@@ -165,7 +188,7 @@ const TOOLS: &[Tool] = &[
         command: "highlight",
         description: "Highlight a passage of a file: a comment with no body.",
         positional: &["file"],
-        params: &[FILE, QUOTE, OCCURRENCE, TAGS, LINKS, LOCAL],
+        params: &[FILE, QUOTE, OCCURRENCE, TAGS, LINKS, ASSIGNEES, LOCAL],
         read_only: false,
     },
     Tool {
@@ -184,6 +207,7 @@ const TOOLS: &[Tool] = &[
             OCCURRENCE,
             TAGS,
             LINKS,
+            ASSIGNEES,
             LOCAL,
         ],
         read_only: false,
@@ -299,6 +323,18 @@ const TOOLS: &[Tool] = &[
         read_only: false,
     },
     Tool {
+        name: "assign",
+        command: "assign",
+        description: "Assign a comment or suggestion to people, saying who is expected to deal with it, or unassign them. The thread becomes unread for each person assigned. Each person must be declared: list_people lists them.",
+        positional: &["id", "people"],
+        params: &[
+            ID,
+            ("people", "string", true, "Handles or author ids, comma-separated."),
+            ("remove", "boolean", false, "Unassign them instead."),
+        ],
+        read_only: false,
+    },
+    Tool {
         name: "list_tags",
         command: "tags",
         description: "List the tags declared for the workspace, with their descriptions and how many threads have each, and tags in use that aren't declared.",
@@ -314,6 +350,26 @@ const TOOLS: &[Tool] = &[
         params: &[
             ("tag", "string", true, "The tag: no spaces or commas."),
             ("description", "string", false, "What the tag is for."),
+        ],
+        read_only: false,
+    },
+    Tool {
+        name: "list_people",
+        command: "people",
+        description: "List the people declared for the workspace, by handle, with their author ids and how many open threads are assigned to each, and assignees who aren't declared.",
+        positional: &[],
+        params: &[],
+        read_only: true,
+    },
+    Tool {
+        name: "declare_person",
+        command: "people",
+        description: "Declare a person for the workspace under a handle, so that threads can be assigned to them. People are shared by everyone working on the files, so only declare one the user agreed to.",
+        positional: &[],
+        params: &[
+            ("handle", "string", true, "A short name to assign them by, such as `ada`: no spaces or commas, and no leading @."),
+            ("id", "string", true, "Their author id, such as `mailto:ada@example.org`."),
+            ("name", "string", false, "Their display name."),
         ],
         read_only: false,
     },
@@ -339,6 +395,8 @@ const TOOLS: &[Tool] = &[
 fn option_name<'a>(tool: &Tool, param: &'a str) -> &'a str {
     match (tool.name, param) {
         ("declare_tag", "tag") => "declare",
+        ("declare_person", "handle") => "declare",
+        (_, "assignees") => "assign",
         (_, "replacement") => "replace",
         (_, "not_author") => "not-author",
         (_, "tags") => "tag",
@@ -407,8 +465,9 @@ fn command_line(tool: &Tool, arguments: &Value, config: &Config) -> Result<Vec<S
     if let (Some(author), "list" | "report") = (&config.author, tool.command) {
         args.extend(["--as".into(), author.clone()]);
     }
-    // Declaring a tag writes `annox.json`, not an event, so it has no author.
-    if !tool.read_only && tool.command != "tags" {
+    // Declaring a tag or person writes `annox.json`, not an event, so it has
+    // no author; and `--name` would rename the person.
+    if !tool.read_only && tool.command != "tags" && tool.command != "people" {
         if let Some(author) = &config.author {
             args.extend(["--author".into(), author.clone()]);
         }

@@ -548,6 +548,40 @@ fn tags_and_links() {
 }
 
 #[test]
+fn assignees() {
+    let mut f = setup();
+    let doc = json!({ "uri": f.uri });
+    let bob = "mailto:bob@example.org";
+    let create = json!({ "textDocument": doc, "kind": "comment", "range": range(1, 3, 10), "assignees": [bob] });
+    // People must be declared first (§5.3.2).
+    assert_eq!(f.client.call_err("annox/create", create.clone()), 1011);
+    let people = f.client.call("annox/declarePerson", json!({ "textDocument": doc, "handle": "bob", "id": bob }));
+    assert_eq!(people["declared"]["bob"], json!({ "id": bob }));
+    assert_eq!(f.client.call_err("annox/declarePerson", json!({ "textDocument": doc, "handle": "@bob" })), -32602);
+    // Without an id, the session's author declares themselves.
+    let people = f.client.call("annox/declarePerson", json!({ "textDocument": doc, "handle": "ada" }));
+    assert_eq!(people["declared"]["ada"], json!({ "id": "mailto:ada@example.org", "name": "Ada" }));
+
+    let a = f.client.call("annox/create", create);
+    assert_eq!(a["assignees"], json!([{ "id": bob }]));
+    let a = a["id"].as_str().unwrap().to_owned();
+    let both = f.client.call("annox/assign", json!({ "annotation": a, "assignee": "mailto:ada@example.org" }));
+    assert_eq!(both["assignees"].as_array().unwrap().len(), 2);
+    let undeclared = json!({ "annotation": a, "assignee": "mailto:carol@example.org" });
+    assert_eq!(f.client.call_err("annox/assign", undeclared), 1011);
+    let people = f.client.call("annox/people", json!({ "textDocument": doc }));
+    assert_eq!(people["assigned"], json!({ "mailto:ada@example.org": 1, bob: 1 }));
+    assert_eq!(people["author"], json!({ "id": "mailto:ada@example.org", "name": "Ada" }));
+
+    let hover =
+        f.client.call("textDocument/hover", json!({ "textDocument": doc, "position": { "line": 1, "character": 5 } }));
+    assert!(hover["contents"]["value"].as_str().unwrap().contains("assigned to Ada, mailto:bob@example.org"));
+    let unassigned = f.client.call("annox/assign", json!({ "annotation": a, "assignee": bob, "removed": true }));
+    assert_eq!(unassigned["assignees"], json!([{ "id": "mailto:ada@example.org", "name": "Ada" }]));
+    f.client.shutdown();
+}
+
+#[test]
 fn publishing_checks_draft_ids_in_the_entire_link_history() {
     let mut f = setup();
     let c = &mut f.client;

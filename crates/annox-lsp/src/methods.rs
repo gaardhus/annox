@@ -14,8 +14,8 @@ use serde_json::{json, Map, Value};
 use crate::position::LineIndex;
 use crate::{
     fail, io_failure, views, Analysis, Failure, PendingInit, Server, Work, CREATE_WORKSPACE, INVALID_OPERATION,
-    INVALID_PARAMS, NEEDS_REVIEW, NOT_CONFLICTED, NO_WORKSPACE, OVERLAP, STALE_SUGGESTION, UNDECLARED_TAG,
-    UNKNOWN_ANNOTATION,
+    INVALID_PARAMS, NEEDS_REVIEW, NOT_CONFLICTED, NO_WORKSPACE, OVERLAP, STALE_SUGGESTION, UNDECLARED_PERSON,
+    UNDECLARED_TAG, UNKNOWN_ANNOTATION,
 };
 
 fn str_param<'p>(params: &'p Value, name: &str) -> Result<&'p str, Failure> {
@@ -43,6 +43,35 @@ fn check_declared(ws: &Workspace, tags: &[String]) -> Result<(), Failure> {
         Some(tag) => fail(INVALID_PARAMS, format!("{tag:?} isn't a tag: use no spaces or commas")),
         None => Ok(()),
     }
+}
+
+/// The declared people (§5.3.2) with the author ids `ids`, as the Authors to
+/// assign. Fails with `UndeclaredPerson` on the first one that isn't.
+fn declared_people(ws: &Workspace, ids: &[String]) -> Result<Vec<Value>, Failure> {
+    let people = ws.people();
+    ids.iter()
+        .map(|id| match people.values().find(|p| p["id"] == id.as_str()) {
+            Some(person) => Ok(person.clone()),
+            None => fail(UNDECLARED_PERSON, format!("no person with the id {id} is declared")),
+        })
+        .collect()
+}
+
+/// What `annox/people` returns for `ws` (§6.6.2): the declared people, how
+/// many open comments and suggestions that aren't deleted are assigned to
+/// each author id, and the session's `author`, so that a client can offer
+/// to assign "me".
+fn people_of(ws: &Workspace, index: &Index, author: Value) -> Value {
+    let mut assigned: std::collections::BTreeMap<String, u64> = Default::default();
+    let events: Vec<Event> = index.events.values().map(|(e, _)| e.clone()).collect();
+    for state in replay::derive_all(&events).values() {
+        if state["deleted"] == json!(false) && state["status"] == "open" {
+            for id in state["assignees"].as_array().into_iter().flatten().filter_map(|a| a["id"].as_str()) {
+                *assigned.entry(id.to_owned()).or_default() += 1;
+            }
+        }
+    }
+    json!({ "declared": ws.people(), "assigned": assigned, "author": author })
 }
 
 /// The failure for an error of a tag or link operation.
@@ -96,6 +125,9 @@ impl Server<'_> {
             "annox/react" => self.m_react(&params),
             "annox/tag" => self.m_tag(&params),
             "annox/link" => self.m_link(&params),
+            "annox/assign" => self.m_assign(&params),
+            "annox/people" => self.m_people(&params),
+            "annox/declarePerson" => self.m_declare_person(&params),
             "annox/related" => self.m_related(&params),
             "annox/tags" => self.m_tags(&params),
             "annox/declareTag" => self.m_declare_tag(&params),
@@ -115,8 +147,10 @@ impl Server<'_> {
                 | "annox/unread"
                 | "annox/related"
                 | "annox/tags"
-                // Declarations change no annotation or view (§5.3.1).
+                | "annox/people"
+                // Declarations change no annotation or view (§5.3.1, §5.3.2).
                 | "annox/declareTag"
+                | "annox/declarePerson"
         );
         self.reply(id, result);
         if changed {
@@ -244,6 +278,7 @@ impl Server<'_> {
         }
         let (tags, links) = (list_param(params, "tags")?, list_param(params, "links")?);
         check_declared(&a.ws, &tags)?;
+        let assignees = declared_people(&a.ws, &list_param(params, "assignees")?)?;
         let new = NewAnnotation {
             kind,
             start,
@@ -251,6 +286,7 @@ impl Server<'_> {
             body: params["body"].as_str(),
             tags: &tags,
             links: &links,
+            assignees: &assignees,
             replacement,
             local: params["local"].as_bool().unwrap_or(false),
             reverts: None,
@@ -435,6 +471,57 @@ impl Server<'_> {
         self.invalidate();
         result.map_err(op_failure)?;
         self.view_of(&uri, id)
+    }
+
+    fn m_assign(&self, params: &Value) -> Result<Value, Failure> {
+        let id = str_param(params, "annotation")?;
+        let assignee = str_param(params, "assignee")?;
+        let removed = params["removed"].as_bool().unwrap_or(false);
+        let (uri, a) = self.locate(id)?;
+        // Anyone assigned can be unassigned, declared or not.
+        let person = match removed {
+            true => json!({ "id": assignee }),
+            false => declared_people(&a.ws, &[assignee.to_owned()])?.remove(0),
+        };
+        let result = ops::assign(&a.ws, &a.index, id, &person, removed, &self.author(&a.ws));
+        self.invalidate();
+        result.map_err(op_failure)?;
+        self.view_of(&uri, id)
+    }
+
+    fn m_people(&self, params: &Value) -> Result<Value, Failure> {
+        let uri = uri_param(&params["textDocument"], "uri")?;
+        self.invalidate();
+        let a = self.analyze_uri(&uri)?;
+        Ok(people_of(&a.ws, &a.index, self.author(&a.ws)))
+    }
+
+    fn m_declare_person(&self, params: &Value) -> Result<Value, Failure> {
+        let uri = uri_param(&params["textDocument"], "uri")?;
+        let handle = str_param(params, "handle")?;
+        if !replay::is_handle(handle) {
+            return fail(
+                INVALID_PARAMS,
+                format!("{handle:?} isn't a handle: use no spaces or commas, and no leading @"),
+            );
+        }
+        let a = self.analyze_uri(&uri)?;
+        let removed = params["removed"].as_bool().unwrap_or(false);
+        // Without an id, the session's author declares themselves.
+        let mut person = match params["id"].as_str() {
+            Some(id) => json!({ "id": id }),
+            None => self.author(&a.ws),
+        };
+        if let Some(name) = params["name"].as_str() {
+            person["name"] = json!(name);
+        }
+        a.ws.declare_person(handle, &person, removed).map_err(|e| match e.kind() {
+            std::io::ErrorKind::InvalidInput => (INVALID_PARAMS, e.to_string()),
+            _ => io_failure(e),
+        })?;
+        self.invalidate();
+        let a = self.analyze_uri(&uri)?;
+        Ok(people_of(&a.ws, &a.index, self.author(&a.ws)))
     }
 
     fn m_link(&self, params: &Value) -> Result<Value, Failure> {
@@ -669,6 +756,7 @@ impl Server<'_> {
                 body: params["body"].as_str(),
                 tags: &[],
                 links: &[],
+                assignees: &[],
                 replacement: Some(&item.target.selectors.quote.exact),
                 local: a.index.events.get(id).is_some_and(|(_, loc)| loc.area == Area::Local),
                 reverts: Some(id),

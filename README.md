@@ -27,7 +27,7 @@ Here it is in Neovim: replying to a comment, commenting on a selection, acceptin
   <img src="assets/nvim-demo.gif" alt="annox in Neovim: replying to a comment, commenting on a selection, accepting a suggestion, and suggesting edits in suggestion mode" width="972">
 </p>
 
-To try it, [`examples/`](examples/) has two documents, already reviewed by two authors. `proposal.md` is short, with open, approved, resolved, accepted, rejected, and orphaned annotations, and a few reactions. `postmortem.md` is more advanced: three annotations on the same sentence, multi-line rewrites, a deletion, an accepted suggestion with a revert waiting for review, a withdrawn suggestion, one gone stale after the author edited the text and one orphaned after they removed it, a long thread with an @mention, an edited comment and a deleted reply, and tagged threads, including a root cause linked to the action item that fixes it. Open either in an editor with annox, or run `annox report --verbose` in that directory.
+To try it, [`examples/`](examples/) has two documents, already reviewed by two authors. `proposal.md` is short, with open, approved, resolved, accepted, rejected, and orphaned annotations, and a few reactions. `postmortem.md` is more advanced: three annotations on the same sentence, multi-line rewrites, a deletion, an accepted suggestion with a revert waiting for review, a withdrawn suggestion, one gone stale after the author edited the text and one orphaned after they removed it, a long thread with an @mention, an edited comment and a deleted reply, tagged threads, including a root cause linked to the action item that fixes it, and threads assigned to the reviewer and to the agent. Open either in an editor with annox, or run `annox report --verbose` in that directory.
 
 ## Reference implementation
 
@@ -106,6 +106,7 @@ Annotate:
   edit       Change the body of an annotation or reply
   tag        Tag a comment or suggestion, or remove tags; a tag must be declared first (see `annox tags`)
   link       Link two threads (comments or suggestions) as related, or unlink them
+  assign     Assign a comment or suggestion to people, or unassign them; a person must be declared first (see `annox people`)
 
 Review:
   status     Set a status: open or resolved (comments), open, rejected or withdrawn (suggestions)
@@ -121,6 +122,7 @@ Review:
 Workspace:
   init       Create a workspace in DIR (default: the current directory)
   tags       Print the workspace's declared tags and how many threads have each, or declare one
+  people     Print the workspace's declared people and how many open threads are assigned to each, or declare one
   commit     Commit the uncommitted annotation events to git, and nothing else
 
 Servers:
@@ -169,6 +171,17 @@ annox list --linked COMMENT_ID            # threads linked to that one
 annox list --author urn:agent:claude --since 2026-09-01   # by author, created from that UTC day on (--until too)
 ```
 
+To say who should deal with a thread, assign it:
+
+```sh
+annox people --declare ada --id mailto:ada@example.org --name Ada   # declare a person once per workspace
+annox people --declare sam                # declare yourself, with your configured identity
+annox assign COMMENT_ID ada               # or @ada, or several: ada,claude
+annox comment paper.md --quote "tight" --body "Check this." --assign ada
+annox list --assigned                     # the open threads assigned to you
+annox list --assignee ada                 # assigned to ada (--unassigned: to no one)
+```
+
 To keep track of a workspace:
 
 ```sh
@@ -182,7 +195,7 @@ annox commit --dry-run                             # what `annox commit` would c
 
 `git blame` credits a line to whoever committed it, which after an accept is usually the person who accepted the suggestion, not the one who made it. `annox blame` prints what `git blame` says of each line, including changes not committed yet, and under it the accepted suggestions whose text is on that line: what each replaced, who suggested it, and who accepted it and when. It finds a suggestion's text the way `list --quote` does, so it's a best guess: text edited since it was accepted isn't credited, and the same words put in elsewhere can be taken for it. It only reads git. Outside a repository it still lists the suggestions.
 
-Tags are declared in `.annox/annox.json`, so everyone tags with the same words: `annox tag` refuses a tag that isn't declared, and `annox tags` lists the declared ones and how many threads have each. A link has no direction. Both threads list it as `linked`, so `annox link A B --remove` unlinks them from either side.
+Tags are declared in `.annox/annox.json`, so everyone tags with the same words: `annox tag` refuses a tag that isn't declared, and `annox tags` lists the declared ones and how many threads have each. People are declared there too, each under a short handle: `annox assign` refuses someone who isn't declared, and `annox people` lists the declared ones and how many open threads each has. A thread can have several assignees. Being assigned makes a thread unread for you, and only for you. Resolving a thread leaves it assigned, which is why `annox list --assigned` lists open threads unless you ask for others with `--status`. A link has no direction. Both threads list it as `linked`, so `annox link A B --remove` unlinks them from either side.
 
 A link between a draft and a shared thread stays on the draft. To link a new shared thread to a draft, create the thread first and then use `annox link`. If a draft's history names another draft, publish the other draft first or publish both together. Removing a link leaves the earlier event in the history. Neovim and VS Code list any additional drafts, including those in closed files, and ask before publishing them together.
 

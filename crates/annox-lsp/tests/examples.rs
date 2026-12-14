@@ -83,4 +83,7 @@ fn the_example_still_reads_the_same() {
     assert_eq!(stale.len(), 2, "stale and orphaned: {stale:#?}");
     let orphan = all.iter().find(|a| a["resolution"] == "orphaned").expect("an orphaned suggestion");
     assert_eq!((orphan["kind"].as_str(), orphan["suggested"].is_object()), (Some("suggestion"), false), "{orphan:#}");
+    // Sam has to decide the blocking thread, and Claude has to fix its stale suggestion.
+    let people = annox(dir.path(), &["people"]);
+    assert_eq!(people["assigned"], json!({ "mailto:sam@example.com": 1, "urn:agent:claude": 1 }), "{people:#}");
 }

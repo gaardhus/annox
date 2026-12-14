@@ -29,6 +29,9 @@ pub struct NewAnnotation<'a> {
     pub tags: &'a [String],
     /// Comments and suggestions to link to (§2.5.8).
     pub links: &'a [String],
+    /// People to assign it to, as Authors (§2.5.9). Callers check that
+    /// they're declared.
+    pub assignees: &'a [Value],
     /// Required for suggestions.
     pub replacement: Option<&'a str>,
     pub local: bool,
@@ -106,6 +109,16 @@ pub fn create_annotation(
     }
     if !new.links.is_empty() {
         fields.insert("links".into(), json!(sorted(new.links)));
+    }
+    if let Some(a) = new.assignees.iter().find(|a| !replay::is_author(a)) {
+        return Err(invalid(format!("{a} isn't a person: it needs a non-empty id")));
+    }
+    if !new.assignees.is_empty() {
+        let mut assignees: BTreeMap<&str, &Value> = BTreeMap::new();
+        for a in new.assignees {
+            assignees.entry(a["id"].as_str().unwrap_or_default()).or_insert(a);
+        }
+        fields.insert("assignees".into(), json!(assignees.into_values().collect::<Vec<_>>()));
     }
     if new.kind == "suggestion" {
         fields.insert("edit".into(), json!({ "replacement": new.replacement.unwrap_or_default() }));
@@ -448,7 +461,7 @@ fn own_events(index: &Index, id: &str) -> Vec<Event> {
 fn root_state(index: &Index, id: &str) -> io::Result<Value> {
     let state = replay::derive_annotation(&own_events(index, id), id).ok_or_else(|| not_found("annotation"))?;
     if state["kind"] == "reply" {
-        return Err(invalid(format!("{id} is a reply; tag or link its thread {} instead", state["parent"])));
+        return Err(invalid(format!("{id} is a reply; tag, link or assign its thread {} instead", state["parent"])));
     }
     Ok(state)
 }
@@ -488,6 +501,39 @@ pub fn tag(
         fields.insert("removed".into(), json!(true));
     }
     append_event(ws, index, annotation, "tag", fields, author).map(Some)
+}
+
+/// Assigns comment or suggestion `annotation` to `assignee`, an Author, or
+/// with `removed` unassigns them (§2.4). Writes nothing and returns `None`
+/// if that wouldn't change it. Callers check that an added assignee is
+/// declared (§5.3.2).
+pub fn assign(
+    ws: &Workspace,
+    index: &Index,
+    annotation: &str,
+    assignee: &Value,
+    removed: bool,
+    author: &Value,
+) -> io::Result<Option<Event>> {
+    if !replay::is_author(assignee) {
+        return Err(invalid(format!("{assignee} isn't a person: it needs a non-empty id")));
+    }
+    let state = root_state(index, annotation)?;
+    let current = state["assignees"].as_array().and_then(|a| a.iter().find(|a| a["id"] == assignee["id"]));
+    if current.is_some() != removed {
+        return Ok(None);
+    }
+    // A removal needs only the id, but keeping the name lets history say
+    // who was unassigned without looking them up.
+    let assignee = match current {
+        Some(current) if assignee.get("name").is_none() => current.clone(),
+        _ => assignee.clone(),
+    };
+    let mut fields = Map::from_iter([("assignee".into(), assignee)]);
+    if removed {
+        fields.insert("removed".into(), json!(true));
+    }
+    append_event(ws, index, annotation, "assign", fields, author).map(Some)
 }
 
 /// Links two roots (§2.4) on the first root or the local side (§5.11).
@@ -561,6 +607,7 @@ mod tests {
             body: Some("Hi"),
             tags: &[],
             links: &[],
+            assignees: &[],
             replacement: None,
             local: false,
             reverts: None,

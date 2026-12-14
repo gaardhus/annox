@@ -58,8 +58,15 @@ fn the_readme_examples_run() {
                 _ => w.clone(),
             })
             .collect();
-        if !matches!(args[0].as_str(), "list" | "show" | "history" | "log" | "report" | "commit" | "blame" | "tags") {
+        if !matches!(
+            args[0].as_str(),
+            "list" | "show" | "history" | "log" | "report" | "commit" | "blame" | "tags" | "people"
+        ) {
             args.extend(["--author".into(), "urn:test:reader".into()]);
+        }
+        // Declaring yourself uses your configured identity, which a test can't rely on.
+        if args[0] == "people" && !args.iter().any(|a| a == "--id") {
+            args.extend(["--id".into(), "urn:test:reader".into()]);
         }
         let out = cli::run(&args, dir.path()).unwrap_or_else(|e| panic!("`{line}` failed: {e:#}"));
         match args[0].as_str() {

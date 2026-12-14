@@ -155,6 +155,19 @@ pub fn is_tag(tag: &str) -> bool {
     !tag.is_empty() && !tag.chars().any(|c| c.is_whitespace() || c == ',')
 }
 
+/// Whether `handle` can name a declared person (§5.3.2): a tag that doesn't
+/// start with `@`, so that `@ada` in text can refer to the person `ada`.
+pub fn is_handle(handle: &str) -> bool {
+    is_tag(handle) && !handle.starts_with('@')
+}
+
+/// Whether `author` is an Author (§2.1): an object with a non-empty string
+/// `id`, and a `name` that is a string if present.
+pub fn is_author(author: &Value) -> bool {
+    author.get("id").and_then(Value::as_str).is_some_and(|id| !id.is_empty())
+        && author.get("name").is_none_or(Value::is_string)
+}
+
 /// A missing thread may arrive later, but its id must already be a
 /// canonical UUIDv7 (§2.1).
 pub(crate) fn is_id(target: &str) -> bool {
@@ -189,12 +202,13 @@ fn valid_create(kind: &str, e: &Event) -> bool {
                 && optional_str("body")
                 && optional_list(e, "tags", is_tag)
                 && optional_list(e, "links", |l| l != e.id && is_id(l))
+                && e.field("assignees").is_none_or(|v| v.as_array().is_some_and(|a| a.iter().all(is_author)))
                 && edit
         }
         "reply" => {
             e.field("parent").is_some_and(Value::is_string)
                 && str_field(e, "body").is_some_and(|b| !b.is_empty())
-                && ["target", "tags", "links", "edit", "reverts"].into_iter().all(absent)
+                && ["target", "tags", "links", "assignees", "edit", "reverts"].into_iter().all(absent)
         }
         _ => false,
     }
@@ -310,45 +324,78 @@ fn reactions<'a>(log: &Log<'a>) -> BTreeMap<&'a str, Vec<&'a Event>> {
     present
 }
 
-/// What a `create`, `tag` or `link` event says about the members of a set
-/// field (§2.5.8): for each tag, or each link target, whether it adds it.
-/// Other events, and invalid ones, say nothing.
-fn set_writes<'e>(e: &'e Event, root_id: &str, set: &str) -> Vec<(&'e str, bool)> {
-    let (event, member) = if set == "tags" { ("tag", "tag") } else { ("link", "target") };
+/// What a `create`, `tag`, `link` or `assign` event says about the members
+/// of a set field (§2.5.8, §2.5.9): for each tag, link target or assignee
+/// id, the value it writes and whether it adds it. Other events, and invalid
+/// ones, say nothing.
+fn set_writes<'e>(e: &'e Event, root_id: &str, set: &str) -> Vec<(&'e str, &'e Value, bool)> {
+    let (event, member) = match set {
+        "tags" => ("tag", "tag"),
+        "links" => ("link", "target"),
+        _ => ("assign", "assignee"),
+    };
+    // An assignee is an Author, whose id is the member; tags and links are
+    // their own members.
+    fn key<'e>(v: &'e Value, set: &str, root_id: &str) -> Option<&'e str> {
+        match set {
+            "assignees" => v.get("id").and_then(Value::as_str).filter(|_| is_author(v)),
+            "tags" => v.as_str().filter(|t| is_tag(t)),
+            _ => v.as_str().filter(|l| *l != root_id && is_id(l)),
+        }
+    }
     if e.kind == "create" && e.id == root_id {
         let members = e.field(set).and_then(Value::as_array).into_iter().flatten();
-        return members.filter_map(Value::as_str).map(|m| (m, true)).collect();
+        return members.filter_map(|v| Some((key(v, set, root_id)?, v, true))).collect();
     }
     if e.kind != event {
         return vec![];
     }
-    let valid = |m: &&str| if set == "tags" { is_tag(m) } else { *m != root_id && is_id(m) };
-    let Some(m) = str_field(e, member).filter(valid) else { return vec![] };
+    let Some((m, v)) = e.field(member).and_then(|v| Some((key(v, set, root_id)?, v))) else { return vec![] };
     match e.field("removed") {
-        None => vec![(m, true)],
-        Some(Value::Bool(removed)) => vec![(m, !removed)],
+        None => vec![(m, v, true)],
+        Some(Value::Bool(removed)) => vec![(m, v, !removed)],
         Some(_) => vec![],
     }
 }
 
-/// The members of the set field `set` (`tags` or `links`) present on a log
-/// (§2.5.8), sorted. Each member is a field of its own, present if any of
-/// its heads adds it, so concurrent changes never conflict.
-fn set_field<'a>(log: &Log<'a>, set: &str) -> Vec<&'a str> {
+/// The members of the set field `set` (`tags`, `links` or `assignees`)
+/// present on a log (§2.5.8, §2.5.9), sorted, each with the value written
+/// by the adding head with the greatest id. Each member is a field of its
+/// own, present if any of its heads adds it, so concurrent changes never
+/// conflict.
+fn set_members<'a>(log: &Log<'a>, set: &str) -> Vec<(&'a str, &'a Value)> {
     let mut writers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for (id, e) in &log.events {
-        for (member, _) in set_writes(e, &log.root.id, set) {
+        for (member, _, _) in set_writes(e, &log.root.id, set) {
             writers.entry(member).or_default().push(id);
         }
     }
     writers
         .into_iter()
-        .filter(|(member, ids)| {
-            log.field_heads(ids)
-                .iter()
-                .any(|h| set_writes(log.events[h], &log.root.id, set).iter().any(|(m, adds)| m == member && *adds))
+        .filter_map(|(member, ids)| {
+            // Heads are sorted by id, so the last one that adds it wins.
+            let value = log.field_heads(&ids).iter().rev().find_map(|h| {
+                set_writes(log.events[h], &log.root.id, set).into_iter().find(|(m, _, adds)| *m == member && *adds)
+            })?;
+            Some((member, value.1))
         })
-        .map(|(member, _)| member)
+        .collect()
+}
+
+/// The members of a set field of strings (`tags` or `links`).
+fn set_field<'a>(log: &Log<'a>, set: &str) -> Vec<&'a str> {
+    set_members(log, set).into_iter().map(|(member, _)| member).collect()
+}
+
+/// The present assignees (§2.5.9): Authors, sorted by id, each with the
+/// name the adding head gave it.
+fn assignees(log: &Log) -> Vec<Value> {
+    set_members(log, "assignees")
+        .into_iter()
+        .map(|(id, v)| match v.get("name") {
+            Some(name) => json!({ "id": id, "name": name }),
+            None => json!({ "id": id }),
+        })
         .collect()
 }
 
@@ -412,6 +459,7 @@ pub fn derive_annotation(events: &[Event], id: &str) -> Option<Value> {
     if kind != "reply" {
         out.insert("tags".into(), json!(set_field(&log, "tags")));
         out.insert("links".into(), json!(set_field(&log, "links")));
+        out.insert("assignees".into(), json!(assignees(&log)));
         let status = &fields.values["status"];
         out.insert("status".into(), status[0].clone());
         if kind == "suggestion" {

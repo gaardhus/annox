@@ -57,10 +57,11 @@ Creates an annotation.
 | `body` (Markdown) | optional | optional | required, non-empty |
 | `tags` (string[]) | optional: tags to start with (§2.5.8) | optional | MUST NOT be present |
 | `links` (Id[]) | optional: threads to link to (§2.5.8) | optional | MUST NOT be present |
+| `assignees` (Author[]) | optional: people to assign it to (§2.5.9) | optional | MUST NOT be present |
 | `edit` (`{ "replacement": string }`) | MUST NOT be present | required (§4.1) | MUST NOT be present |
 | `reverts` (Id) | MUST NOT be present | optional: the accepted suggestion this one undoes (§4.3.4) | MUST NOT be present |
 
-Each entry of `tags` MUST be a tag, and each entry of `links` the id of another annotation, both as for the `tag` and `link` events below. A newly created comment or suggestion has status `open`. Replies have no status.
+Each entry of `tags` MUST be a tag, each entry of `links` the id of another annotation, and each entry of `assignees` an Author, as for the `tag`, `link` and `assign` events below. A newly created comment or suggestion has status `open`. Replies have no status.
 
 ### `edit`
 
@@ -68,7 +69,7 @@ Changes the body of an annotation.
 
 - `body`: a Markdown string, or `null` to remove the body. A reply's body cannot be removed.
 
-Anyone MAY edit any annotation, not only its author, so that a typo can be fixed or a conflict resolved (§2.5.4) when the author is unavailable. Readers can't tell an edit from the original text, so Viewers and Clients MUST mark an annotation whose body was edited (`editedBy`, §2.5.6), for example with "edited", and when the editor isn't the annotation's author, MUST also name the editor, e.g. "Ada · edited by Bob". Adding or removing tags and links isn't an edit, and isn't marked.
+Anyone MAY edit any annotation, not only its author, so that a typo can be fixed or a conflict resolved (§2.5.4) when the author is unavailable. Readers can't tell an edit from the original text, so Viewers and Clients MUST mark an annotation whose body was edited (`editedBy`, §2.5.6), for example with "edited", and when the editor isn't the annotation's author, MUST also name the editor, e.g. "Ada · edited by Bob". Adding or removing tags, links and assignees isn't an edit, and isn't marked.
 
 ### `status`
 
@@ -129,7 +130,16 @@ Links a comment or suggestion to another, or removes the link (§2.5.8).
 
 A link says that two threads are related, for example because they discuss the same idea in two places. A link relates both threads. Clients store it on the thread it was added from, except that a link between a shared thread and a local one MUST be stored on the local thread (§5.11). Clients MUST only link to a comment or suggestion they know of, and MUST NOT link to a reply. Two threads are **linked** if either one's `links` (§2.5.8) contains the other. To unlink them, a client writes a `link` with `removed: true` on each of the two whose `links` contains the other.
 
-Anyone MAY tag or link any thread, as with edits. The event records who did it. Clients SHOULD offer to add and remove tags and links, including from a reply, by tagging or linking its thread.
+### `assign`
+
+Assigns a comment or suggestion to a person, or unassigns them (§2.5.9).
+
+- `assignee`: an Author (§2.1): the person. Its `name` is the display name to show for them. People are compared by `id`. An `assign` whose `assignee` isn't an Author is invalid.
+- `removed`: optional boolean, as for `react`. If `true`, the event unassigns the person. Its `assignee` MAY have only the `id`.
+
+Assigning a thread says who is expected to deal with it, for example to answer a question or to review a suggestion. A thread can have several assignees. Which people a workspace assigns to is declared in `annox.json` (§5.3.2). Assigning doesn't change the status: an assigned thread is resolved, accepted or rejected as any other.
+
+Anyone MAY tag, link or assign any thread, as with edits. The event records who did it. Clients SHOULD offer to add and remove tags, links and assignees, including from a reply, by tagging, linking or assigning its thread.
 
 ### Invalid and unknown events
 
@@ -151,7 +161,7 @@ The state of a comment or suggestion is made up of **fields**. Each event type w
 
 | Event | Writes |
 |---|---|
-| `create` | `body`, `status`, `target`, `replacement`, `deleted` (= false), and each of its tags and links (§2.5.8) |
+| `create` | `body`, `status`, `target`, `replacement`, `deleted` (= false), each of its tags and links (§2.5.8), and each of its assignees (§2.5.9) |
 | `edit` | `body` |
 | `status` | `status` (together with `appliedVersion`) |
 | `reanchor` | `target` |
@@ -161,8 +171,9 @@ The state of a comment or suggestion is made up of **fields**. Each event type w
 | `react` | the reaction of its author (§2.5.7) |
 | `tag` | its tag (§2.5.8) |
 | `link` | its link (§2.5.8) |
+| `assign` | its assignee (§2.5.9) |
 
-Replies have only `body`, `deleted`, and reactions. A `tag` or `link` event on a reply is invalid.
+Replies have only `body`, `deleted`, and reactions. A `tag`, `link` or `assign` event on a reply is invalid.
 
 The **heads of a field** are the valid events writing that field that are not ancestors of any other valid event writing that field. If a field has one head, its value is the value written by that head. If it has several heads, those writes were concurrent and the field is **conflicted**.
 
@@ -173,7 +184,7 @@ A conflicted field is presented as a conflict: readers report every head. Viewer
 There are two special rules:
 
 1. **Anchor rewrites never conflict.** If every head of `target` except at most one is a `reanchor` event, the field is not conflicted. Its value comes from the one non-`reanchor` head if there is one (a deliberate `retarget` wins over a concurrent automatic refresh). Otherwise it comes from the `reanchor` head with the greatest id. If two or more heads are `create` or `retarget` events, the field is conflicted as usual.
-2. **Delete conflicts with concurrent changes.** If `deleted` has a single head that is a `delete` event, and some valid event that isn't a `reanchor`, `react`, `tag` or `link` is not an ancestor of that head, the annotation has a **delete conflict**. Someone changed it without having seen the deletion, or changed it after it was deleted. The `deleted` field is then reported as conflicted, with the `delete` head and those events as the competing entries.
+2. **Delete conflicts with concurrent changes.** If `deleted` has a single head that is a `delete` event, and some valid event that isn't a `reanchor`, `react`, `tag`, `link` or `assign` is not an ancestor of that head, the annotation has a **delete conflict**. Someone changed it without having seen the deletion, or changed it after it was deleted. The `deleted` field is then reported as conflicted, with the `delete` head and those events as the competing entries.
 
 ### 2.5.4 Resolving conflicts
 
@@ -205,6 +216,7 @@ The derived state of an annotation has this shape. It is used by the test vector
   "editedBy": { "author": { "id": "mailto:ada@example.org", "name": "Ada Lovelace" }, "time": "2026-09-28T14:35:00Z" },
   "tags": ["proof"],
   "links": [],
+  "assignees": [{ "id": "mailto:bob@example.org", "name": "Bob" }],
   "status": "open",
   "deleted": false,
   "reactions": { "👀": [{ "author": { "id": "mailto:bob@example.org", "name": "Bob" }, "time": "2026-09-28T14:40:00Z" }] },
@@ -214,7 +226,7 @@ The derived state of an annotation has this shape. It is used by the test vector
 
 - `author` and `created` come from the `create` event.
 - `editedBy` is `{ author, time }` from the event that wrote the current `body` if that event is an `edit`, and `null` otherwise (§2.4). When `body` is conflicted, that is the head its provisional value comes from.
-- For suggestions, `replacement` appears as `edit.replacement`, and `appliedVersion` appears when `status` is `accepted`. `retargetedBy` is `{ author, time }` from the event that wrote the current `replacement` if that event is a `retarget`, and `null` otherwise (§4.2.1). `approvals` is described in §2.5.7. `reverts` appears only if the `create` event has it. `tags` and `links` are described in §2.5.8. For replies, `parent` is present and `target`, `tags`, `links`, and `status` are omitted.
+- For suggestions, `replacement` appears as `edit.replacement`, and `appliedVersion` appears when `status` is `accepted`. `retargetedBy` is `{ author, time }` from the event that wrote the current `replacement` if that event is a `retarget`, and `null` otherwise (§4.2.1). `approvals` is described in §2.5.7. `reverts` appears only if the `create` event has it. `tags` and `links` are described in §2.5.8, and `assignees` in §2.5.9. For replies, `parent` is present and `target`, `tags`, `links`, `assignees`, and `status` are omitted.
 - `reactions` is described in §2.5.7. It is present for every kind, and `{}` if there are none.
 - `conflicts` maps each conflicted field name to the ids of its competing events, sorted by ascending id. The field itself holds the provisional value.
 
@@ -226,7 +238,7 @@ Each pair of an author id and a reaction is a field of its own, written only by 
 
 `reactions` maps each reaction that is present for at least one author to a list of `{ author, time }`, taken from the head that added it, sorted by that head's id.
 
-For suggestions, `approvals` lists the authors whose `👍` is present (§4.4.2), as `{ author, time, stale }`, in the same order as `reactions["👍"]`, and is `[]` if there are none. An approval is **stale** if some head of `replacement` is not an ancestor of the `react` event that added it: the replacement was re-targeted since the approver saw it, or concurrently. Edits of the body, status changes, tags, links, and `reanchor` events don't make approvals stale.
+For suggestions, `approvals` lists the authors whose `👍` is present (§4.4.2), as `{ author, time, stale }`, in the same order as `reactions["👍"]`, and is `[]` if there are none. An approval is **stale** if some head of `replacement` is not an ancestor of the `react` event that added it: the replacement was re-targeted since the approver saw it, or concurrently. Edits of the body, status changes, tags, links, assignees, and `reanchor` events don't make approvals stale.
 
 `react` events aren't counted when deciding whether an annotation was changed concurrently with its deletion (§2.5.3), or whether it is unread (§5.13).
 
@@ -239,6 +251,14 @@ Tags and links never conflict. Unlike a body, adding a tag or a link can't overw
 `tags` lists the present tags, and `links` the present link targets, each sorted by code point and `[]` if there are none. `links` holds only the links stored on the annotation itself. Viewers and Clients SHOULD show a link on both of the threads it relates, and SHOULD show a link to a thread that is unknown, deleted or not a comment or suggestion as unavailable rather than leave it out, since the thread may arrive later (§5.12) or be restored.
 
 `tag` and `link` events aren't counted when deciding whether an annotation was changed concurrently with its deletion (§2.5.3), or whether it is unread (§5.13).
+
+### 2.5.9 Assignees
+
+Each assignee of a comment or suggestion is a field of its own, one per author id, written by the `create` event if its `assignees` has an entry with that `id`, and by the valid `assign` events whose `assignee` has that `id`. Like a tag (§2.5.8), the assignee is present if any head adds them, and assignees never conflict: two people assigning the same thread at once both want it dealt with, and one unassigning someone that another assigns concurrently is undone with one click, while dropping the assignment would lose it without anyone noticing.
+
+`assignees` lists the present assignees as Authors, sorted by `id` by code point, and is `[]` if there are none. Each one's `name` comes from the head with the greatest id among the heads that add them, and is left out if that head gives none.
+
+`assign` events aren't counted when deciding whether an annotation was changed concurrently with its deletion (§2.5.3). An `assign` that adds a person is counted as unread by that person, and by no one else (§5.13).
 
 ## 2.6 Example
 
@@ -272,7 +292,7 @@ annox doesn't authenticate authors. Anyone who can write the files can write eve
 
 ## 2.8 Body format
 
-`body` is CommonMark. Clients that can't render Markdown SHOULD show the raw text, which is readable as is. Mentions such as `@ada` are plain text. v1 defines no structured mentions. Clients MUST NOT execute scripts found in a body, and SHOULD sanitize or strip raw HTML before rendering it.
+`body` is CommonMark. Clients that can't render Markdown SHOULD show the raw text, which is readable as is. Mentions such as `@ada` are plain text. v1 defines no structured mentions: to make a thread someone's to deal with, assign it to them (§2.4). Clients MUST NOT execute scripts found in a body, and SHOULD sanitize or strip raw HTML before rendering it.
 
 ## 2.9 Extensibility
 

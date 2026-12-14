@@ -1,0 +1,17 @@
+{
+  "id": "01a273dd-ca34-73c6-8881-77ab535f6327",
+  "annotation": "01a207a6-dff0-758f-bbfc-e0fd3db97fc3",
+  "after": [
+    "01a207a6-dff0-758f-bbfc-e0fd3db97fc3"
+  ],
+  "type": "assign",
+  "author": {
+    "id": "urn:agent:claude",
+    "name": "Claude"
+  },
+  "time": "2026-12-14T09:24:04Z",
+  "assignee": {
+    "id": "mailto:sam@example.com",
+    "name": "Sam Reviewer"
+  }
+}
